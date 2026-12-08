@@ -1,104 +1,111 @@
 # llm-launcher
 
-Консольный лаунчер для локальных моделей на llama.cpp под Windows. Один скрипт на PowerShell: показывает список `.gguf` из твоих папок, считает, влезет ли модель в видеопамять, запускает чат или сервер, есть простой агент с доступом к файлам.
+[Русский](README.ru.md)
 
-Ollama не нужна, но её хранилище моделей читается напрямую: если добавить папку `models` от Ollama, её модели появятся в списке, а сама Ollama запускаться не будет.
+A terminal launcher for local models on llama.cpp for Windows. One PowerShell script: it lists the `.gguf` files from your folders, estimates whether a model fits in VRAM, starts a chat or a server, and includes a simple agent with file access.
 
-## Что нужно
+Ollama is not required, but its model store is read directly: add Ollama's `models` folder and its models show up in the list without starting Ollama.
+
+The interface is in Russian.
+
+## Requirements
 
 - Windows 10/11
 - PowerShell 7 (`winget install Microsoft.PowerShell`)
-- llama.cpp: `winget install llama.cpp` или папка со сборкой (`llama-server.exe`, `llama-cli.exe`). Путь к сборке задаётся в `llm.json` в поле `llama`, иначе ищется в PATH и в пакетах winget.
-- По желанию: `nvidia-smi` для монитора видеокарты.
+- llama.cpp: `winget install llama.cpp` or a folder with a build (`llama-server.exe`, `llama-cli.exe`). Set the build path in the `llama` field of `llm.json`; otherwise the launcher looks in PATH and in winget packages.
+- Optional: `nvidia-smi` for the GPU monitor.
 
-## Запуск
+`install.bat` installs PowerShell 7 and llama.cpp through winget, skipping what is already installed.
+
+## Running
 
 ```
 llm.cmd
 ```
 
-При первом запуске откроется экран папок: добавь папку, где лежат модели. Настройки сохраняются в `llm.json` рядом со скриптом.
+On first run the folders screen opens: add the folder with your models. Settings are saved to `llm.json` next to the script.
 
-## Клавиши
+## Keys
 
-| Клавиша | Действие |
+| Key | Action |
 |---|---|
-| Enter / → | чат в консоли (`llama-cli`) |
-| S | запустить сервер (`llama-server`, веб-интерфейс и OpenAI API) |
-| O | открыть сервер в браузере |
-| X | остановить сервер |
-| A | агент (нужен запущенный сервер) |
-| C / Tab | настройки |
-| P | пресеты аргументов |
-| F | папки с моделями |
-| / | поиск по имени |
-| Shift+↑↓ | переставить модель в списке |
-| R | пересканировать папки |
-| K | убить висящие процессы llama от прошлых запусков |
-| Q | выход |
+| Enter / → | chat in the console (`llama-cli`) |
+| S | start the server (`llama-server`, web UI and OpenAI API) |
+| O | open the server in a browser |
+| X | stop the server |
+| A | agent (needs a running server) |
+| C / Tab | settings |
+| P | argument presets |
+| F | model folders |
+| / | search by name |
+| Shift+↑↓ | move a model in the list |
+| R | rescan folders |
+| K | kill leftover llama processes from earlier runs |
+| Q | quit |
 
-## Что показывает список
+## The model list
 
-Для каждой модели читается заголовок GGUF: архитектура, число параметров, квантование, максимальный контекст, число слоёв. По этим данным оценивается размер KV-кэша при выбранном контексте, и полоска показывает, влезет ли модель вместе с кэшем в свободную видеопамять (с запасом в 1 ГБ).
+The launcher reads each model's GGUF header: architecture, parameter count, quantization, max context, layer count. From that it estimates the KV cache size at the chosen context, and a bar shows whether the model plus cache fits in free VRAM (with a 1 GB margin).
 
-## Настройки
+## Settings
 
-- **Контекст** — `-c`, 0 значит значение по умолчанию llama.cpp.
-- **GPU-слои** — `-ngl`: «по памяти» отдаёт выбор llama.cpp, 999 кладёт всё на видеокарту.
-- **Температура, flash attention, потоки, порт** — соответствующие флаги.
-- **Доп. аргументы** — любая строка, добавляется к команде.
-- **Jinja** — `--jinja`, без него не работают вызовы инструментов, а значит и агент.
-- **CPU MoE** — `--cpu-moe`, эксперты MoE-модели уходят в оперативку.
-- **Откл. раздумья** — `--reasoning off` для моделей с `<think>`.
-- **Сжать KV-кэш** — `-ctk q8_0 -ctv q8_0`, кэш занимает вдвое меньше памяти. Включает flash attention, без него llama.cpp такой кэш не примет.
-- **Вырезать `<think>`** — убирает мысли модели из ответов агента.
+- **Context**: `-c`; 0 means the llama.cpp default.
+- **GPU layers**: `-ngl`; "by memory" lets llama.cpp decide, 999 puts everything on the GPU.
+- **Temperature, flash attention, threads, port**: the matching flags.
+- **Extra arguments**: any string, appended to the command.
+- **Jinja**: `--jinja`; tool calls, and so the agent, don't work without it.
+- **CPU MoE**: `--cpu-moe`; MoE experts go to system RAM.
+- **Disable reasoning**: `--reasoning off` for models that use `<think>`.
+- **Compress KV cache**: `-ctk q8_0 -ctv q8_0`; the cache takes half the memory. Turns on flash attention, since llama.cpp rejects this cache type without it.
+- **Strip `<think>`**: removes the model's reasoning from agent replies.
 
-## Пресеты
+## Presets
 
-Пресет — именованная строка аргументов. Она добавляется в конец команды, а в llama.cpp повторный флаг перекрывает предыдущий, так что пресет побеждает настройки. Space включает пресет, Enter правит, A создаёт новый, Del удаляет.
+A preset is a named argument string. It's appended at the end of the command, and in llama.cpp a repeated flag overrides the earlier one, so a preset wins over settings. Space enables a preset, Enter edits, A creates, Del removes.
 
-Пример для Qwen3 8B на видеокарте:
+Qwen3 8B fully on the GPU:
 
 ```
 -ngl auto -c 16384 -fa on -ctk q8_0 -ctv q8_0 --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0
 ```
 
-Пример для Qwen3 30B-A3B (MoE), когда вся модель в видеопамять не лезет:
+Qwen3 30B-A3B (MoE) when the whole model doesn't fit in VRAM:
 
 ```
 -ngl all --n-cpu-moe 42 -c 16384 -fa on -ctk q8_0 -ctv q8_0 --temp 0.7 --top-p 0.8 --top-k 20 --min-p 0 --repeat-penalty 1.05
 ```
 
-`-ngl all` кладёт на видеокарту всё, а `--n-cpu-moe N` выносит экспертов первых N слоёв в оперативку. Внимание и общие веса остаются на GPU, а они нужны на каждом токене, поэтому скорость падает меньше, чем при обычной выгрузке слоёв. Чем меньше N, тем больше занято видеопамяти и тем быстрее. Подбирать под свою карту: уменьшать N, пока сервер стартует без ошибки нехватки памяти.
+`-ngl all` puts everything on the GPU, and `--n-cpu-moe N` moves the experts of the first N layers to RAM. Attention and shared weights stay on the GPU, and those are used for every token, so speed drops less than with regular layer offload. Lower N means more VRAM used and faster generation. Tune it for your card: lower N until the server stops failing with out-of-memory.
 
-## Агент
+## Agent
 
-Агент работает через сервер и вызовы инструментов OpenAI API. При старте выбирается папка-песочница, за её пределы агент не выйдет. Инструменты:
+The agent works through the server using OpenAI API tool calls. On start you pick a sandbox folder; the agent can't go outside it. Tools:
 
-- `list_dir` — список файлов
-- `read_file` — чтение файла
-- `write_file` — запись файла
-- `run_file` — запуск `.py` или `.ps1` из песочницы
+- `list_dir`: list files
+- `read_file`: read a file
+- `write_file`: write a file
+- `run_file`: run a `.py` or `.ps1` from the sandbox
 
-Перед каждым запуском скрипта лаунчер спрашивает, запускать ли этот файл, и ждёт `y`. Песочница ограничивает только пути для чтения и записи. Запущенный скрипт работает с твоими правами и может сделать что угодно, поэтому сначала открой файл и посмотри, что агент там написал.
+Before each script run the launcher asks whether to run that file and waits for `y`. The sandbox only limits read and write paths. A script you run has your permissions and can do anything, so open the file and check what the agent wrote first.
 
-Команды в чате агента: `/clear` очищает историю, `/folder` меняет песочницу, `/exit` выходит.
+Agent chat commands: `/clear` clears history, `/folder` changes the sandbox, `/exit` quits.
 
-В моделях из хранилища Ollama нет шаблона чата внутри GGUF, без него llama.cpp не понимает формат вызовов инструментов. Для моделей Qwen лаунчер сам подставляет `templates/qwen.jinja`. Для других архитектур шаблон можно передать через `--chat-template-file` в доп. аргументах.
+Models from the Ollama store have no chat template inside the GGUF, and without it llama.cpp can't parse tool calls. For Qwen models the launcher substitutes `templates/qwen.jinja` automatically. For other architectures pass a template with `--chat-template-file` in extra arguments.
 
-## Поведение
+## Behavior
 
-- Сервер запускается в фоне и умирает вместе с окном лаунчера, даже если окно закрыть крестиком.
-- Если порт занят, сервер не стартует, лаунчер об этом напишет.
-- Ctrl+C в интерфейсе не закрывает лаунчер.
-- Лог сервера пишется в `server.log`, кэш заголовков моделей в `llm-cache.json`.
+- The server runs in the background and dies with the launcher window, even if you close it with the X button.
+- If the port is busy, the server won't start and the launcher tells you.
+- Ctrl+C doesn't close the launcher.
+- The server log goes to `server.log`, the model header cache to `llm-cache.json`.
 
-## Файлы
+## Files
 
-- `llm.ps1` — весь лаунчер
-- `llm.cmd` — запуск через PowerShell 7
-- `templates/qwen.jinja` — шаблон чата Qwen с поддержкой инструментов
+- `llm.ps1`: the whole launcher
+- `llm.cmd`: starts it with PowerShell 7
+- `install.bat`: installs PowerShell 7 and llama.cpp
+- `templates/qwen.jinja`: Qwen chat template with tool support
 
-## Лицензия
+## License
 
 MIT
