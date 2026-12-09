@@ -1,0 +1,41 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/tui", "crates/cli", "crates/gui"]
+default-members = ["crates/gui", "crates/tui", "crates/cli"]
+
+[workspace.package]
+edition = "2021"
+rust-version = "1.95"
+license = "MIT"
+
+[workspace.dependencies]
+anyhow = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.40", features = ["rt-multi-thread", "macros", "process", "sync", "time", "fs", "io-util", "net", "signal"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "native-tls"] }
+futures-util = "0.3"
+ratatui = "0.28"
+crossterm = "0.28"
+clap = { version = "4.5", features = ["derive"] }
+which = "7.0"
+open = "5.3"
+walkdir = "2.5"
+windows = { version = "0.58", features = ["Win32_Foundation", "Win32_Security", "Win32_System_Com", "Win32_System_Console", "Win32_System_JobObjects", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_Shell_Common"] }
+tracing = "0.1"
+rayon = "1.10"
+schemars = { version = "0.8", features = ["derive"] }
+regex = "1.11"
+url = "2.5"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+[profile.release.package.i-slint-renderer-software]
+opt-level = 3
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = "symbols"
+panic = "unwind"

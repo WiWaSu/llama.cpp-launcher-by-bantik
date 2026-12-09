@@ -1,0 +1,227 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ru\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+msgid "Copied"
+msgstr "Скопировано"
+
+msgid "Copy"
+msgstr "Копировать"
+
+msgid "Model"
+msgstr "Модель"
+
+msgid "Task for the agent…"
+msgstr "Задача для агента…"
+
+msgid "Ask anything"
+msgstr "Спроси что угодно"
+
+msgid "Folder"
+msgstr "Папка"
+
+msgid "Web"
+msgstr "Интернет"
+
+msgid "Run {}?"
+msgstr "Запустить {}?"
+
+msgid "Run"
+msgstr "Запустить"
+
+msgid "Deny"
+msgstr "Отказать"
+
+msgid "New chat"
+msgstr "Новый чат"
+
+msgid "Models"
+msgstr "Модели"
+
+msgid "Presets"
+msgstr "Пресеты"
+
+msgid "Settings"
+msgstr "Настройки"
+
+msgid "Chats"
+msgstr "Чаты"
+
+msgid "Loading…"
+msgstr "Загрузка…"
+
+msgid "Server error"
+msgstr "Ошибка сервера"
+
+msgid "Server off"
+msgstr "Сервер выключен"
+
+msgid "Rescan"
+msgstr "Обновить"
+
+msgid "Search   \\q4   \\qwen   \\>10g"
+msgstr "Поиск   \\q4   \\qwen   \\>10g"
+
+msgid "No model folders"
+msgstr "Нет папок с моделями"
+
+msgid "Pick a model from the list"
+msgstr "Выбери модель в списке"
+
+msgid "Architecture"
+msgstr "Архитектура"
+
+msgid "Parameters"
+msgstr "Параметры"
+
+msgid "Quantization"
+msgstr "Квантование"
+
+msgid "Size"
+msgstr "Размер"
+
+msgid "Max context"
+msgstr "Макс. контекст"
+
+msgid "Layers"
+msgstr "Слои"
+
+msgid "Experts"
+msgstr "Эксперты"
+
+msgid "Source"
+msgstr "Источник"
+
+msgid "PRESET"
+msgstr "ПРЕСЕТ"
+
+msgid "CONTEXT"
+msgstr "КОНТЕКСТ"
+
+msgid "no arguments"
+msgstr "без аргументов"
+
+msgid "MEMORY"
+msgstr "ПАМЯТЬ"
+
+msgid "Chat"
+msgstr "Чат"
+
+msgid "Browser"
+msgstr "Браузер"
+
+msgid "Stop"
+msgstr "Остановить"
+
+msgid "Log"
+msgstr "Лог"
+
+msgid "New"
+msgstr "Новый"
+
+msgid "NAME"
+msgstr "НАЗВАНИЕ"
+
+msgid "For example, qwen 30b MoE"
+msgstr "Например, qwen 30b MoE"
+
+msgid "LLAMA-SERVER ARGUMENTS"
+msgstr "АРГУМЕНТЫ LLAMA-SERVER"
+
+msgid "Save"
+msgstr "Сохранить"
+
+msgid "Use for current model"
+msgstr "Для текущей модели"
+
+msgid "Duplicate"
+msgstr "Копия"
+
+msgid "Delete"
+msgstr "Удалить"
+
+msgid "LANGUAGE"
+msgstr "ЯЗЫК"
+
+msgid "Interface language"
+msgstr "Язык интерфейса"
+
+msgid "SERVER"
+msgstr "СЕРВЕР"
+
+msgid "llama.cpp folder"
+msgstr "Папка llama.cpp"
+
+msgid "search PATH and WinGet"
+msgstr "искать в PATH и WinGet"
+
+msgid "Browse"
+msgstr "Обзор"
+
+msgid "Default context"
+msgstr "Контекст по умолчанию"
+
+msgid "GPU layers"
+msgstr "Слои на видеокарте"
+
+msgid "-ngl. -1 auto, 999 all"
+msgstr "-ngl. -1 авто, 999 все"
+
+msgid "CPU threads"
+msgstr "Потоки процессора"
+
+msgid "0 auto"
+msgstr "0 авто"
+
+msgid "Temperature"
+msgstr "Температура"
+
+msgid "Port"
+msgstr "Порт"
+
+msgid "FLAGS"
+msgstr "ФЛАГИ"
+
+msgid "Jinja templates"
+msgstr "Шаблоны Jinja"
+
+msgid "MoE experts on CPU"
+msgstr "Эксперты MoE на процессоре"
+
+msgid "Load weights into RAM"
+msgstr "Грузить веса в оперативку"
+
+msgid "Compressed KV cache"
+msgstr "Сжатый KV-кэш"
+
+msgid "No thinking"
+msgstr "Без размышлений"
+
+msgid "Hide thinking"
+msgstr "Прятать размышления"
+
+msgid "AGENT AND WEB"
+msgstr "АГЕНТ И ИНТЕРНЕТ"
+
+msgid "Search key"
+msgstr "Ключ поиска"
+
+msgid "Brave, Tavily (tvly-…) or SearXNG URL"
+msgstr "Brave, Tavily (tvly-…) или адрес SearXNG"
+
+msgid "not set"
+msgstr "не задан"
+
+msgid "Agent steps per answer"
+msgstr "Шагов агента за ответ"
+
+msgid "MODEL FOLDERS"
+msgstr "ПАПКИ С МОДЕЛЯМИ"
+
+msgid "Add folder"
+msgstr "Добавить папку"
+
+msgid "Open folder"
+msgstr "Открыть папку"

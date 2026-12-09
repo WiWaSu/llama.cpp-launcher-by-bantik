@@ -1,0 +1,1870 @@
+import { ScrollView, ListView } from "std-widgets.slint";
+
+export global Pal {
+    out property <color> bg: #0f0f11;
+    out property <color> side: #151517;
+    out property <color> raised: #1c1c1f;
+    out property <color> hover: #26262a;
+    out property <color> border: #2b2b30;
+    out property <color> line: #202024;
+    out property <color> text: #ececef;
+    out property <color> muted: #9c9ca4;
+    out property <color> dim: #66666e;
+    out property <color> on-light: #111113;
+    out property <color> ok: #5fae7f;
+    out property <color> warn: #d2a64e;
+    out property <color> err: #d06a62;
+    out property <color> sel: #ffffff30;
+}
+
+export struct ModelRow {
+    name: string,
+    sub: string,
+    size: string,
+    fit: int,
+}
+
+export struct Details {
+    name: string,
+    arch: string,
+    params: string,
+    quant: string,
+    size: string,
+    ctx-max: string,
+    layers: string,
+    experts: string,
+    source: string,
+    path: string,
+}
+
+export struct Seg {
+    code: bool,
+    text: string,
+}
+
+export struct ChatItem {
+    role: int,
+    segs: [Seg],
+    title: string,
+    sub: string,
+    state: int,
+}
+
+export struct ChatRow {
+    id: string,
+    title: string,
+    group: string,
+}
+
+export struct PresetRow {
+    name: string,
+    users: string,
+}
+
+component Icon inherits Text {
+    font-family: "Segoe MDL2 Assets";
+    font-size: 14px;
+    color: Pal.muted;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+}
+
+component Dot inherits Rectangle {
+    in property <int> state;
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: state == 0 ? Pal.ok : state == 1 ? Pal.warn : state == 2 ? Pal.err : Pal.dim;
+}
+
+component IconBtn inherits Rectangle {
+    in property <string> icon;
+    in property <bool> active;
+    in property <bool> enabled: true;
+    in property <length> size: 13px;
+    callback clicked;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    background: root.enabled && ta.has-hover ? Pal.hover : root.active ? Pal.raised : transparent;
+    Icon {
+        text: root.icon;
+        font-size: root.size;
+        color: !root.enabled ? Pal.dim : root.active || ta.has-hover ? Pal.text : Pal.muted;
+        width: parent.width;
+        height: parent.height;
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Btn inherits Rectangle {
+    in property <string> text;
+    in property <string> icon;
+    in property <bool> primary;
+    in property <bool> danger;
+    in property <bool> enabled: true;
+    callback clicked;
+    property <color> fg: !root.enabled ? Pal.dim : root.primary ? Pal.on-light : root.danger ? Pal.err : Pal.text;
+    height: 34px;
+    border-radius: 8px;
+    border-width: root.primary ? 0 : 1px;
+    border-color: root.danger ? Pal.err.with-alpha(0.45) : Pal.border;
+    background: !root.enabled ? transparent
+        : root.primary ? (ta.has-hover ? #ffffff : Pal.text)
+        : (ta.has-hover ? Pal.hover : Pal.raised);
+    animate background { duration: 90ms; }
+    HorizontalLayout {
+        alignment: center;
+        spacing: 8px;
+        padding-left: 14px;
+        padding-right: 14px;
+        if root.icon != "": Icon { text: root.icon; color: root.fg; font-size: 12px; }
+        Text {
+            text: root.text;
+            color: root.fg;
+            font-size: 13px;
+            font-weight: 500;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Chip inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> active;
+    callback clicked;
+    horizontal-stretch: 0;
+    height: 30px;
+    border-radius: 15px;
+    border-width: 1px;
+    border-color: root.active ? #3a3a40 : Pal.border;
+    background: ta.has-hover ? Pal.hover : root.active ? Pal.hover.with-alpha(0.7) : transparent;
+    HorizontalLayout {
+        padding-left: 11px;
+        padding-right: 12px;
+        spacing: 7px;
+        Icon { text: root.icon; font-size: 12px; color: root.active ? Pal.text : Pal.muted; }
+        Text {
+            text: root.text;
+            color: root.active ? Pal.text : Pal.muted;
+            font-size: 12px;
+            vertical-alignment: center;
+            overflow: elide;
+            max-width: 200px;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component Toggle inherits Rectangle {
+    in-out property <bool> checked;
+    callback toggled(bool);
+    width: 36px;
+    height: 20px;
+    border-radius: 10px;
+    background: root.checked ? Pal.text : Pal.hover;
+    animate background { duration: 120ms; }
+    Rectangle {
+        y: 3px;
+        x: root.checked ? root.width - 17px : 3px;
+        width: 14px;
+        height: 14px;
+        border-radius: 7px;
+        background: root.checked ? Pal.on-light : Pal.muted;
+        animate x { duration: 120ms; easing: ease-out; }
+    }
+    TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+component TextField inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <bool> mono;
+    in property <bool> secret;
+    callback edited(string);
+    height: 34px;
+    border-radius: 8px;
+    background: Pal.raised;
+    border-width: 1px;
+    border-color: ti.has-focus ? #44444b : Pal.border;
+    FocusScope {
+      x: 11px;
+      width: parent.width - 22px;
+      height: parent.height;
+      capture-key-pressed(e) => {
+        if (e.modifiers.control && !e.modifiers.alt) {
+            if (e.text == "ф" || e.text == "Ф") { ti.select-all(); return accept; }
+            if (e.text == "с" || e.text == "С") { ti.copy(); return accept; }
+            if (e.text == "м" || e.text == "М") { ti.paste(); return accept; }
+            if (e.text == "ч" || e.text == "Ч") { ti.cut(); return accept; }
+        }
+        return reject;
+      }
+      ti := TextInput {
+        width: parent.width;
+        height: parent.height;
+        vertical-alignment: center;
+        single-line: true;
+        text <=> root.text;
+        color: Pal.text;
+        font-size: 13px;
+        font-family: root.mono ? "Consolas" : "Segoe UI Variable Text";
+        input-type: root.secret ? InputType.password : InputType.text;
+        selection-background-color: Pal.sel;
+        selection-foreground-color: Pal.text;
+        edited => { root.edited(self.text); }
+      }
+    }
+    Text {
+        x: 11px;
+        height: parent.height;
+        vertical-alignment: center;
+        visible: root.text == "";
+        text: root.placeholder;
+        color: Pal.dim;
+        font-size: 13px;
+    }
+}
+
+component Select inherits Rectangle {
+    in property <[string]> options;
+    in-out property <int> index;
+    callback selected(int);
+    height: 34px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Pal.border;
+    background: ta.has-hover ? Pal.hover : Pal.raised;
+    Text {
+        x: 12px;
+        width: parent.width - 40px;
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.index >= 0 ? root.options[root.index] : "";
+        color: Pal.text;
+        font-size: 13px;
+        overflow: elide;
+    }
+    Icon { x: parent.width - 30px; width: 20px; height: parent.height; text: "\u{E70D}"; font-size: 9px; }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { pop.show(); }
+    }
+    pop := PopupWindow {
+        x: 0;
+        y: root.height + 4px;
+        width: root.width;
+        height: root.options.length * 32px + 10px;
+        Rectangle {
+            background: Pal.raised;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Pal.border;
+            VerticalLayout {
+                padding: 5px;
+                for o[i] in root.options: Rectangle {
+                    height: 32px;
+                    border-radius: 6px;
+                    background: ota.has-hover ? Pal.hover : transparent;
+                    Text {
+                        x: 10px;
+                        height: parent.height;
+                        vertical-alignment: center;
+                        text: o;
+                        color: i == root.index ? Pal.text : Pal.muted;
+                        font-size: 13px;
+                    }
+                    if i == root.index: Icon {
+                        x: parent.width - 28px;
+                        width: 20px;
+                        height: parent.height;
+                        text: "\u{E73E}";
+                        font-size: 11px;
+                        color: Pal.text;
+                    }
+                    ota := TouchArea {
+                        clicked => {
+                            root.index = i;
+                            root.selected(i);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Bar inherits Rectangle {
+    in property <float> a;
+    in property <float> b;
+    in property <color> a-color: Pal.text;
+    in property <color> b-color: Pal.warn;
+    height: 4px;
+    border-radius: 2px;
+    background: Pal.hover;
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.a, 0, 1);
+        background: root.a-color;
+        animate width { duration: 250ms; easing: ease-out; }
+    }
+    Rectangle {
+        x: parent.width * clamp(root.a, 0, 1);
+        width: parent.width * clamp(root.b, 0, 1 - clamp(root.a, 0, 1));
+        background: root.b-color;
+        animate x, width { duration: 250ms; easing: ease-out; }
+    }
+}
+
+component Card inherits Rectangle {
+    background: Pal.side;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: Pal.line;
+}
+
+component Caption inherits Text {
+    color: Pal.dim;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+}
+
+component Field inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    height: 24px;
+    Text { text: root.label; color: Pal.dim; font-size: 12px; width: 120px; vertical-alignment: center; }
+    Text { text: root.value; color: Pal.text; font-size: 12px; vertical-alignment: center; overflow: elide; }
+}
+
+component Selectable inherits FocusScope {
+    in property <string> text;
+    in property <color> color: Pal.text;
+    in property <length> font-size: 14px;
+    in property <string> font-family: "Segoe UI Variable Text";
+    in property <TextWrap> wrap: TextWrap.word-wrap;
+    public function copy-all() {
+        t.select-all();
+        t.copy();
+        t.clear-selection();
+    }
+    capture-key-pressed(e) => {
+        if (e.modifiers.control && !e.modifiers.alt) {
+            if (e.text == "ф" || e.text == "Ф") { t.select-all(); return accept; }
+            if (e.text == "с" || e.text == "С") { t.copy(); return accept; }
+        }
+        return reject;
+    }
+    VerticalLayout {
+        t := TextInput {
+            text: root.text;
+            read-only: true;
+            wrap: root.wrap;
+            single-line: false;
+            color: root.color;
+            font-size: root.font-size;
+            font-family: root.font-family;
+            selection-background-color: Pal.sel;
+            selection-foreground-color: Pal.text;
+        }
+    }
+}
+
+component CodeBlock inherits Rectangle {
+    in property <string> text;
+    property <bool> copied;
+    background: #0a0a0b;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: Pal.line;
+    VerticalLayout {
+        padding: 14px;
+        padding-top: 6px;
+        spacing: 4px;
+        HorizontalLayout {
+            alignment: end;
+            Rectangle {
+                width: copy-row.preferred-width + 12px;
+                height: 22px;
+                border-radius: 6px;
+                background: copy-ta.has-hover ? Pal.hover : transparent;
+                copy-row := HorizontalLayout {
+                    alignment: center;
+                    spacing: 5px;
+                    Icon { text: root.copied ? "\u{E73E}" : "\u{E8C8}"; font-size: 10px; color: Pal.dim; }
+                    Text { text: root.copied ? @tr("Copied") : @tr("Copy"); color: Pal.dim; font-size: 11px; vertical-alignment: center; }
+                }
+                copy-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        code.copy-all();
+                        root.copied = true;
+                    }
+                }
+            }
+        }
+        Flickable {
+            height: code.preferred-height;
+            content-width: code.preferred-width;
+            content-height: code.preferred-height;
+            code := Selectable {
+                width: self.preferred-width;
+                height: self.preferred-height;
+                text: root.text;
+                wrap: TextWrap.no-wrap;
+                font-family: "Consolas";
+                font-size: 13px;
+                color: #d6d6da;
+            }
+        }
+    }
+}
+
+component CopyBtn inherits Rectangle {
+    in property <string> text;
+    in property <string> label: @tr("Copy");
+    property <bool> copied;
+    width: row.preferred-width + 14px;
+    height: 26px;
+    border-radius: 7px;
+    background: ta.has-hover ? Pal.hover : transparent;
+    Rectangle {
+        width: 0;
+        height: 0;
+        clip: true;
+        hidden := TextInput { width: 1px; height: 1px; text: root.text; read-only: true; single-line: false; }
+    }
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        Icon { text: root.copied ? "\u{E73E}" : "\u{E8C8}"; font-size: 11px; color: ta.has-hover ? Pal.text : Pal.dim; }
+        Text { text: root.copied ? @tr("Copied") : root.label; color: ta.has-hover ? Pal.text : Pal.dim; font-size: 12px; vertical-alignment: center; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => {
+            hidden.select-all();
+            hidden.copy();
+            hidden.clear-selection();
+            root.copied = true;
+        }
+    }
+}
+
+component NavItem inherits Rectangle {
+    in property <string> icon;
+    in property <string> text;
+    in property <bool> active;
+    callback clicked;
+    height: 36px;
+    border-radius: 8px;
+    background: root.active ? Pal.raised : ta.has-hover ? Pal.hover.with-alpha(0.55) : transparent;
+    HorizontalLayout {
+        padding-left: 10px;
+        spacing: 11px;
+        Icon { width: 18px; text: root.icon; font-size: 14px; color: root.active ? Pal.text : Pal.muted; }
+        Text {
+            text: root.text;
+            color: root.active ? Pal.text : Pal.muted;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component ChatEntry inherits Rectangle {
+    in property <string> title;
+    in property <bool> active;
+    callback open();
+    callback remove();
+    callback rename(string);
+    property <bool> editing;
+    property <bool> hot: !root.editing && (ta.has-hover || dta.has-hover || eta.has-hover);
+    function start-edit() {
+        root.editing = true;
+        edit.text = root.title;
+        edit.focus();
+        edit.select-all();
+    }
+    function finish() {
+        if (root.editing && edit.text != "" && edit.text != root.title) {
+            root.rename(edit.text);
+        }
+        root.editing = false;
+    }
+    height: 34px;
+    border-radius: 8px;
+    background: root.active ? Pal.raised : root.hot ? Pal.hover.with-alpha(0.55) : transparent;
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.open(); }
+        double-clicked => { root.start-edit(); }
+    }
+    Text {
+        visible: !root.editing;
+        x: 10px;
+        width: parent.width - (root.hot ? 70px : 20px);
+        height: parent.height;
+        vertical-alignment: center;
+        text: root.title;
+        color: root.active ? Pal.text : #c2c2c8;
+        font-size: 13px;
+        overflow: elide;
+    }
+    Rectangle {
+        visible: root.editing;
+        x: 4px;
+        y: 3px;
+        width: parent.width - 8px;
+        height: parent.height - 6px;
+        border-radius: 6px;
+        background: Pal.bg;
+        border-width: 1px;
+        border-color: #44444b;
+        FocusScope {
+            x: 7px;
+            width: parent.width - 14px;
+            height: parent.height;
+            capture-key-pressed(e) => {
+                if (e.text == Key.Return) {
+                    root.finish();
+                    return accept;
+                }
+                if (e.text == Key.Escape) {
+                    root.editing = false;
+                    return accept;
+                }
+                if (e.modifiers.control && (e.text == "ф" || e.text == "Ф")) {
+                    edit.select-all();
+                    return accept;
+                }
+                return reject;
+            }
+            edit := TextInput {
+                width: parent.width;
+                height: parent.height;
+                single-line: true;
+                vertical-alignment: center;
+                color: Pal.text;
+                font-size: 13px;
+                selection-background-color: Pal.sel;
+                selection-foreground-color: Pal.text;
+                changed has-focus => {
+                    if (!self.has-focus) {
+                        root.finish();
+                    }
+                }
+            }
+        }
+    }
+    Rectangle {
+        visible: root.hot;
+        x: parent.width - 56px;
+        y: (parent.height - self.height) / 2;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        background: eta.has-hover ? Pal.border : transparent;
+        Icon { text: "\u{E70F}"; font-size: 11px; color: eta.has-hover ? Pal.text : Pal.muted; width: parent.width; height: parent.height; }
+        eta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.start-edit(); }
+        }
+    }
+    Rectangle {
+        visible: root.hot;
+        x: parent.width - 30px;
+        y: (parent.height - self.height) / 2;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        background: dta.has-hover ? Pal.border : transparent;
+        Icon { text: "\u{E74D}"; font-size: 11px; color: dta.has-hover ? Pal.err : Pal.muted; width: parent.width; height: parent.height; }
+        dta := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.remove(); }
+        }
+    }
+}
+
+component ModelPicker inherits Rectangle {
+    in property <[ModelRow]> models;
+    in property <int> current;
+    in property <string> label;
+    in property <int> server-state;
+    callback picked(int);
+    horizontal-stretch: 0;
+    height: 30px;
+    border-radius: 15px;
+    background: ta.has-hover ? Pal.hover : transparent;
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 7px;
+        VerticalLayout {
+            alignment: center;
+            Dot { state: root.server-state == 2 ? 0 : root.server-state == 1 ? 1 : root.server-state == 3 ? 2 : -1; }
+        }
+        Text { text: root.label; color: Pal.muted; font-size: 12px; vertical-alignment: center; overflow: elide; max-width: 240px; }
+        Icon { text: "\u{E70D}"; font-size: 8px; }
+    }
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { pop.show(); }
+    }
+    pop := PopupWindow {
+        width: 440px;
+        height: min(root.models.length * 54px + 50px, 420px);
+        x: root.width - self.width;
+        y: - self.height - 10px;
+        Rectangle {
+            background: Pal.raised;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: Pal.border;
+            VerticalLayout {
+                padding: 6px;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    height: 32px;
+                    Text { text: @tr("Model"); color: Pal.dim; font-size: 11px; font-weight: 600; vertical-alignment: center; }
+                }
+                ListView {
+                    for m[i] in root.models: Rectangle {
+                        height: 54px;
+                        border-radius: 8px;
+                        background: mta.has-hover ? Pal.hover : transparent;
+                        HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 12px;
+                            spacing: 10px;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 3px;
+                                Text { text: m.name; color: Pal.text; font-size: 13px; overflow: elide; }
+                                Text { text: m.sub; color: Pal.dim; font-size: 11px; overflow: elide; }
+                            }
+                            Text { width: 56px; text: m.size; color: Pal.dim; font-size: 11px; vertical-alignment: center; horizontal-alignment: right; }
+                            VerticalLayout { alignment: center; Dot { state: m.fit; } }
+                            Icon { width: 14px; text: i == root.current ? "\u{E73E}" : ""; font-size: 11px; color: Pal.text; }
+                        }
+                        mta := TouchArea { clicked => { root.picked(i); } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component Composer inherits Rectangle {
+    in property <bool> busy;
+    in property <bool> ready;
+    in property <string> folder-name;
+    in property <bool> web-on;
+    in property <[ModelRow]> models;
+    in property <int> current-model;
+    in property <string> model-label;
+    in property <int> server-state;
+    callback send(string);
+    callback stop();
+    callback pick-folder();
+    callback clear-folder();
+    callback toggle-web();
+    callback pick-model(int);
+
+    function submit() {
+        if (!root.busy && root.ready && input.text != "") {
+            root.send(input.text);
+            input.text = "";
+        }
+    }
+
+    border-radius: 22px;
+    background: Pal.raised;
+    border-width: 1px;
+    border-color: input.has-focus ? #3c3c43 : Pal.border;
+
+    VerticalLayout {
+        padding: 16px;
+        padding-bottom: 10px;
+        padding-left: 18px;
+        spacing: 10px;
+        Rectangle {
+            height: clamp(input.preferred-height, 24px, 220px);
+            FocusScope {
+                capture-key-pressed(e) => {
+                    if (e.text == Key.Return && !e.modifiers.shift) {
+                        root.submit();
+                        return accept;
+                    }
+        if (e.modifiers.control && !e.modifiers.alt) {
+            if (e.text == "ф" || e.text == "Ф") { input.select-all(); return accept; }
+            if (e.text == "с" || e.text == "С") { input.copy(); return accept; }
+            if (e.text == "м" || e.text == "М") { input.paste(); return accept; }
+            if (e.text == "ч" || e.text == "Ч") { input.cut(); return accept; }
+        }
+                    return reject;
+                }
+                input := TextInput {
+                    width: parent.width;
+                    height: parent.height;
+                    single-line: false;
+                    wrap: word-wrap;
+                    color: Pal.text;
+                    font-size: 14px;
+                    selection-background-color: Pal.sel;
+                    selection-foreground-color: Pal.text;
+                }
+            }
+            Text {
+                visible: input.text == "";
+                x: 0;
+                y: 0;
+                width: parent.width;
+                text: root.folder-name != "" ? @tr("Task for the agent…") : @tr("Ask anything");
+                color: Pal.dim;
+                font-size: 14px;
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            Chip {
+                icon: "\u{E8B7}";
+                text: root.folder-name != "" ? root.folder-name : @tr("Folder");
+                active: root.folder-name != "";
+                clicked => { root.pick-folder(); }
+            }
+            if root.folder-name != "": IconBtn {
+                width: 30px;
+                height: 30px;
+                icon: "\u{E711}";
+                size: 10px;
+                clicked => { root.clear-folder(); }
+            }
+            Chip {
+                icon: "\u{E774}";
+                text: @tr("Web");
+                active: root.web-on;
+                clicked => { root.toggle-web(); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            ModelPicker {
+                models: root.models;
+                current: root.current-model;
+                label: root.model-label;
+                server-state: root.server-state;
+                picked(i) => { root.pick-model(i); }
+            }
+            Rectangle {
+                width: 34px;
+                height: 34px;
+                y: -2px;
+                border-radius: 17px;
+                background: root.busy ? Pal.text : (root.ready && input.text != "") ? (sta.has-hover ? #ffffff : Pal.text) : Pal.hover;
+                animate background { duration: 100ms; }
+                Icon {
+                    text: root.busy ? "\u{E71A}" : "\u{E74A}";
+                    font-size: root.busy ? 11px : 14px;
+                    color: root.busy || (root.ready && input.text != "") ? Pal.on-light : Pal.dim;
+                    width: parent.width;
+                    height: parent.height;
+                }
+                sta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        if (root.busy) {
+                            root.stop();
+                        } else {
+                            root.submit();
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+component ChatView inherits Rectangle {
+    in property <[ChatItem]> items;
+    in property <bool> busy;
+    in property <string> approve-text;
+    in property <string> title;
+    in property <string> note;
+    in property <string> folder-name;
+    in property <bool> web-on;
+    in property <[ModelRow]> models;
+    in property <int> current-model;
+    in property <string> model-label;
+    in property <int> server-state;
+    in property <bool> ready;
+    callback send(string);
+    callback stop();
+    callback pick-folder();
+    callback clear-folder();
+    callback toggle-web();
+    callback pick-model(int);
+    callback approve(bool);
+    property <bool> follow: true;
+    property <length> column: min(self.width - 64px, 780px);
+
+    if root.items.length == 0: VerticalLayout {
+        alignment: center;
+        spacing: 28px;
+        padding-bottom: 60px;
+        HorizontalLayout {
+            alignment: center;
+            Composer {
+                width: root.column;
+                busy: root.busy;
+                ready: root.ready;
+                folder-name: root.folder-name;
+                web-on: root.web-on;
+                models: root.models;
+                current-model: root.current-model;
+                model-label: root.model-label;
+                server-state: root.server-state;
+                send(t) => {
+                    root.follow = true;
+                    root.send(t);
+                }
+                stop => { root.stop(); }
+                pick-folder => { root.pick-folder(); }
+                clear-folder => { root.clear-folder(); }
+                toggle-web => { root.toggle-web(); }
+                pick-model(i) => { root.pick-model(i); }
+            }
+        }
+        Text {
+            text: root.note;
+            color: Pal.dim;
+            font-size: 12px;
+            horizontal-alignment: center;
+        }
+    }
+
+    if root.items.length > 0: VerticalLayout {
+        HorizontalLayout {
+            height: 52px;
+            alignment: center;
+            Text {
+                width: root.column;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+                text: root.title;
+                color: Pal.muted;
+                font-size: 13px;
+                overflow: elide;
+            }
+        }
+        sv := ScrollView {
+            vertical-stretch: 1;
+            content-width: self.visible-width;
+            content-height: content.preferred-height;
+            changed content-height => {
+                if (root.follow) {
+                    self.content-y = min(0px, self.visible-height - self.content-height);
+                }
+            }
+            scrolled => {
+                root.follow = self.content-y <= self.visible-height - self.content-height + 40px;
+            }
+            content := HorizontalLayout {
+                width: sv.visible-width;
+                alignment: center;
+                VerticalLayout {
+                    width: root.column;
+                    padding-top: 8px;
+                    padding-bottom: 28px;
+                    spacing: 18px;
+                    for item in root.items: VerticalLayout {
+                        if item.role == 0: HorizontalLayout {
+                            alignment: end;
+                            Rectangle {
+                                max-width: root.column * 0.78;
+                                background: Pal.raised;
+                                border-radius: 18px;
+                                VerticalLayout {
+                                    padding: 11px;
+                                    padding-left: 16px;
+                                    padding-right: 16px;
+                                    Selectable { text: item.title; }
+                                }
+                            }
+                        }
+                        if item.role == 1: VerticalLayout {
+                            spacing: 12px;
+                            for s in item.segs: VerticalLayout {
+                                if s.code: CodeBlock { text: s.text; }
+                                if !s.code: Selectable { text: s.text; color: #e2e2e6; }
+                            }
+                            if item.title != "" && item.state == 1: HorizontalLayout {
+                                alignment: LayoutAlignment.start;
+                                padding-top: -6px;
+                                CopyBtn { text: item.title; }
+                            }
+                        }
+                        if item.role == 2: HorizontalLayout {
+                            spacing: 10px;
+                            Rectangle { width: 2px; background: Pal.border; }
+                            Text {
+                                text: item.title;
+                                color: Pal.dim;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                        }
+                        if item.role == 3: Rectangle {
+                            border-radius: 10px;
+                            border-width: 1px;
+                            border-color: Pal.line;
+                            background: Pal.side;
+                            HorizontalLayout {
+                                padding: 9px;
+                                padding-left: 12px;
+                                spacing: 10px;
+                                Icon {
+                                    width: 16px;
+                                    text: item.state == 0 ? "\u{E895}" : item.state == 1 ? "\u{E73E}" : "\u{E711}";
+                                    font-size: 11px;
+                                    color: item.state == 0 ? Pal.warn : item.state == 1 ? Pal.ok : Pal.err;
+                                }
+                                VerticalLayout {
+                                    spacing: 2px;
+                                    Text { text: item.title; color: Pal.muted; font-family: "Consolas"; font-size: 12px; overflow: elide; }
+                                    if item.sub != "": Text { text: item.sub; color: item.state == 2 ? Pal.err : Pal.dim; font-size: 11px; overflow: elide; }
+                                }
+                            }
+                        }
+                        if item.role == 4: Rectangle {
+                            border-radius: 10px;
+                            background: Pal.err.with-alpha(0.08);
+                            border-width: 1px;
+                            border-color: Pal.err.with-alpha(0.3);
+                            VerticalLayout {
+                                padding: 10px;
+                                padding-left: 14px;
+                                Text { text: item.title; color: Pal.err; font-size: 12px; wrap: word-wrap; }
+                            }
+                        }
+                        if item.role == 5: Text { text: item.title; color: Pal.dim; font-size: 12px; horizontal-alignment: center; }
+                    }
+                }
+            }
+        }
+        if root.approve-text != "": HorizontalLayout {
+            alignment: center;
+            padding-bottom: 10px;
+            Rectangle {
+                width: root.column;
+                height: 50px;
+                border-radius: 14px;
+                background: Pal.warn.with-alpha(0.08);
+                border-width: 1px;
+                border-color: Pal.warn.with-alpha(0.35);
+                HorizontalLayout {
+                    padding: 8px;
+                    padding-left: 16px;
+                    spacing: 8px;
+                    Icon { text: "\u{E768}"; color: Pal.warn; font-size: 12px; }
+                    Text {
+                        text: @tr("Run {}?", root.approve-text);
+                        color: Pal.text;
+                        font-size: 13px;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    Btn { text: @tr("Run"); primary: true; clicked => { root.approve(true); } }
+                    Btn { text: @tr("Deny"); clicked => { root.approve(false); } }
+                }
+            }
+        }
+        if root.note != "": Text {
+            text: root.note;
+            color: Pal.dim;
+            font-size: 12px;
+            horizontal-alignment: center;
+            height: 24px;
+        }
+        HorizontalLayout {
+            alignment: center;
+            padding-bottom: 20px;
+            Composer {
+                width: root.column;
+                busy: root.busy;
+                ready: root.ready;
+                folder-name: root.folder-name;
+                web-on: root.web-on;
+                models: root.models;
+                current-model: root.current-model;
+                model-label: root.model-label;
+                server-state: root.server-state;
+                send(t) => {
+                    root.follow = true;
+                    root.send(t);
+                }
+                stop => { root.stop(); }
+                pick-folder => { root.pick-folder(); }
+                clear-folder => { root.clear-folder(); }
+                toggle-web => { root.toggle-web(); }
+                pick-model(i) => { root.pick-model(i); }
+            }
+        }
+    }
+}
+
+component PageHead inherits HorizontalLayout {
+    in property <string> title;
+    in property <string> sub;
+    height: 64px;
+    padding-left: 28px;
+    padding-right: 28px;
+    spacing: 10px;
+    VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        horizontal-stretch: 1;
+        Text { text: root.title; color: Pal.text; font-size: 18px; font-weight: 600; }
+        if root.sub != "": Text { text: root.sub; color: Pal.dim; font-size: 12px; overflow: elide; }
+    }
+    @children
+}
+
+component SettingRow inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> hint;
+    spacing: 16px;
+    padding-left: 18px;
+    padding-right: 18px;
+    padding-top: 11px;
+    padding-bottom: 11px;
+    VerticalLayout {
+        alignment: center;
+        spacing: 3px;
+        horizontal-stretch: 1;
+        Text { text: root.label; color: Pal.text; font-size: 13px; }
+        if root.hint != "": Text { text: root.hint; color: Pal.dim; font-size: 11px; wrap: word-wrap; }
+    }
+    VerticalLayout {
+        alignment: center;
+        HorizontalLayout {
+            spacing: 8px;
+            @children
+        }
+    }
+}
+
+component Divider inherits Rectangle {
+    height: 1px;
+    background: Pal.line;
+}
+
+export component AppWindow inherits Window {
+    title: "LLM Launcher";
+    icon: @image-url("../assets/icon.png");
+    preferred-width: 1200px;
+    preferred-height: 720px;
+    min-width: 960px;
+    min-height: 600px;
+    background: Pal.bg;
+    default-font-family: "Segoe UI Variable Text";
+
+    in-out property <int> page;
+
+    // модели
+    in property <[ModelRow]> models;
+    in property <[ModelRow]> all-models;
+    in-out property <int> current: -1;
+    in property <int> current-all: -1;
+    in property <Details> details;
+    in property <bool> has-model;
+    in property <string> model-label;
+    in property <[string]> presets;
+    in-out property <int> preset-index;
+    in property <string> preset-args;
+    in property <[string]> ctx-options;
+    in-out property <int> ctx-index;
+    in property <float> need-gpu;
+    in property <float> need-ram;
+    in property <string> need-text;
+    in property <string> fit-text;
+    in property <int> fit-state;
+    in property <int> folder-count;
+    in property <string> status;
+
+    // сервер
+    in property <int> server-state;
+    in property <string> server-text;
+    in property <string> server-url;
+    in property <string> server-args;
+    in property <string> log-text;
+    in-out property <bool> show-log;
+
+    // железо
+    in property <string> gpu-name;
+    in property <float> vram;
+    in property <string> vram-text;
+    in property <float> ram;
+    in property <string> ram-text;
+
+    // чат
+    in property <[ChatRow]> chats;
+    in property <string> chat-id;
+    in property <string> chat-title;
+    in property <[ChatItem]> chat-items;
+    in property <bool> chat-busy;
+    in property <string> chat-note;
+    in property <string> approve-text;
+    in property <string> folder-name;
+    in property <bool> web-on;
+
+    // пресеты
+    in property <[PresetRow]> preset-rows;
+    in-out property <int> preset-sel;
+    in-out property <string> p-name;
+    in-out property <string> p-args;
+    in property <string> p-users;
+    in property <string> p-note;
+    in property <bool> p-locked;
+
+    // настройки
+    in-out property <string> s-llama;
+    in-out property <string> s-port;
+    in-out property <int> s-ctx;
+    in-out property <string> s-ngl;
+    in-out property <int> s-fa;
+    in-out property <int> s-lang;
+    in-out property <string> s-threads;
+    in-out property <string> s-temp;
+    in-out property <string> s-search;
+    in-out property <string> s-steps;
+    in-out property <bool> s-jinja;
+    in-out property <bool> s-cpu-moe;
+    in-out property <bool> s-no-think;
+    in-out property <bool> s-kv;
+    in-out property <bool> s-strip;
+    in-out property <bool> s-ram;
+    in property <[string]> s-folders;
+    in property <string> s-file;
+    in property <string> s-llama-found;
+
+    callback select(int);
+    callback search(string);
+    callback server-start();
+    callback server-stop();
+    callback open-browser();
+    callback preset-changed(int);
+    callback ctx-changed(int);
+    callback rescan();
+    callback add-folder();
+    callback remove-folder(int);
+    callback toggle-log();
+
+    callback chat-new();
+    callback chat-open(string);
+    callback chat-delete(string);
+    callback chat-rename(string, string);
+    callback chat-send(string);
+    callback chat-stop();
+    callback chat-folder();
+    callback chat-folder-clear();
+    callback chat-web();
+    callback chat-approve(bool);
+    callback chat-model(int);
+
+    callback p-select(int);
+    callback p-save();
+    callback p-new();
+    callback p-copy();
+    callback p-delete();
+    callback p-assign();
+
+    callback set(string, string);
+    callback browse-llama();
+    callback open-config();
+
+    HorizontalLayout {
+        // боковая панель
+        Rectangle {
+            width: 268px;
+            background: Pal.side;
+            Rectangle { x: parent.width - 1px; width: 1px; background: Pal.line; }
+            VerticalLayout {
+                padding: 12px;
+                padding-right: 13px;
+                spacing: 4px;
+                HorizontalLayout {
+                    height: 44px;
+                    padding-left: 6px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 24px;
+                            height: 24px;
+                            border-radius: 7px;
+                            background: Pal.text;
+                            Text { text: "L"; color: Pal.on-light; font-size: 14px; font-weight: 800; horizontal-alignment: center; vertical-alignment: center; width: parent.width; height: parent.height; }
+                        }
+                    }
+                    Text { text: "LLM Launcher"; color: Pal.text; font-size: 15px; font-weight: 600; vertical-alignment: center; }
+                }
+                Rectangle { height: 6px; }
+                NavItem {
+                    icon: "\u{E710}";
+                    text: @tr("New chat");
+                    active: root.page == 0 && root.chat-id == "" && root.chat-items.length == 0;
+                    clicked => {
+                        root.page = 0;
+                        root.chat-new();
+                    }
+                }
+                NavItem { icon: "\u{E950}"; text: @tr("Models"); active: root.page == 1; clicked => { root.page = 1; } }
+                NavItem { icon: "\u{E9E9}"; text: @tr("Presets"); active: root.page == 2; clicked => { root.page = 2; } }
+                NavItem { icon: "\u{E713}"; text: @tr("Settings"); active: root.page == 3; clicked => { root.page = 3; } }
+                Rectangle { height: 14px; }
+                if root.chats.length > 0: HorizontalLayout {
+                    padding-left: 10px;
+                    height: 24px;
+                    Text { text: @tr("Chats"); color: Pal.dim; font-size: 12px; vertical-alignment: center; }
+                }
+                ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        spacing: 1px;
+                        for c in root.chats: VerticalLayout {
+                            if c.group != "": HorizontalLayout {
+                                padding-left: 10px;
+                                padding-bottom: 4px;
+                                height: 30px;
+                                Text { text: c.group; color: Pal.dim; font-size: 11px; vertical-alignment: bottom; }
+                            }
+                            ChatEntry {
+                                title: c.title;
+                                active: root.page == 0 && c.id == root.chat-id;
+                                open => {
+                                    root.page = 0;
+                                    root.chat-open(c.id);
+                                }
+                                remove => { root.chat-delete(c.id); }
+                                rename(t) => { root.chat-rename(c.id, t); }
+                            }
+                        }
+                    }
+                }
+                Rectangle {
+                    height: hw.preferred-height;
+                    border-radius: 10px;
+                    background: Pal.raised.with-alpha(0.6);
+                    hw := VerticalLayout {
+                        padding: 10px;
+                        padding-left: 12px;
+                        spacing: 7px;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            height: 22px;
+                            VerticalLayout { alignment: center; Dot { state: root.server-state == 2 ? 0 : root.server-state == 1 ? 1 : root.server-state == 3 ? 2 : -1; } }
+                            Text {
+                                text: root.server-state == 2 ? root.model-label : root.server-state == 1 ? @tr("Loading…") : root.server-state == 3 ? @tr("Server error") : @tr("Server off");
+                                color: root.server-state == 2 ? Pal.text : Pal.muted;
+                                font-size: 12px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                                horizontal-stretch: 1;
+                            }
+                            if root.server-state == 1 || root.server-state == 2: IconBtn {
+                                width: 22px;
+                                height: 22px;
+                                icon: "\u{E71A}";
+                                size: 9px;
+                                clicked => { root.server-stop(); }
+                            }
+                        }
+                        if root.vram-text != "": HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: "VRAM"; color: Pal.dim; font-size: 11px; width: 34px; }
+                            VerticalLayout { alignment: center; Bar { a: root.vram; } }
+                            Text { text: root.vram-text; color: Pal.dim; font-size: 11px; width: 74px; horizontal-alignment: right; }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text { text: "RAM"; color: Pal.dim; font-size: 11px; width: 34px; }
+                            VerticalLayout { alignment: center; Bar { a: root.ram; } }
+                            Text { text: root.ram-text; color: Pal.dim; font-size: 11px; width: 74px; horizontal-alignment: right; }
+                        }
+                    }
+                }
+            }
+        }
+
+        // основная часть
+        Rectangle {
+            horizontal-stretch: 1;
+
+            if root.page == 0: ChatView {
+                items: root.chat-items;
+                busy: root.chat-busy;
+                approve-text: root.approve-text;
+                title: root.chat-title;
+                note: root.chat-note;
+                folder-name: root.folder-name;
+                web-on: root.web-on;
+                models: root.all-models;
+                current-model: root.current-all;
+                model-label: root.model-label;
+                server-state: root.server-state;
+                ready: root.has-model;
+                send(t) => { root.chat-send(t); }
+                stop => { root.chat-stop(); }
+                pick-folder => { root.chat-folder(); }
+                clear-folder => { root.chat-folder-clear(); }
+                toggle-web => { root.chat-web(); }
+                pick-model(i) => { root.chat-model(i); }
+                approve(ok) => { root.chat-approve(ok); }
+            }
+
+            if root.page == 1: VerticalLayout {
+                PageHead {
+                    title: @tr("Models");
+                    sub: root.status;
+                    Btn { y: 15px; icon: "\u{E710}"; text: @tr("Folder"); clicked => { root.add-folder(); } }
+                    Btn { y: 15px; icon: "\u{E72C}"; text: @tr("Rescan"); clicked => { root.rescan(); } }
+                }
+                HorizontalLayout {
+                    padding: 20px;
+                    padding-top: 0;
+                    spacing: 16px;
+                    vertical-stretch: 1;
+                    Card {
+                        width: 360px;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 8px;
+                            Rectangle {
+                                height: 34px;
+                                border-radius: 8px;
+                                background: Pal.raised;
+                                border-width: 1px;
+                                border-color: search.has-focus ? #44444b : Pal.border;
+                                Icon { x: 10px; width: 16px; height: parent.height; text: "\u{E721}"; font-size: 12px; color: Pal.dim; }
+                                FocusScope {
+                                  x: 34px;
+                                  width: parent.width - 44px;
+                                  height: parent.height;
+                                  capture-key-pressed(e) => {
+        if (e.modifiers.control && !e.modifiers.alt) {
+            if (e.text == "ф" || e.text == "Ф") { search.select-all(); return accept; }
+            if (e.text == "с" || e.text == "С") { search.copy(); return accept; }
+            if (e.text == "м" || e.text == "М") { search.paste(); return accept; }
+            if (e.text == "ч" || e.text == "Ч") { search.cut(); return accept; }
+        }
+                                    return reject;
+                                  }
+                                  search := TextInput {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    color: Pal.text;
+                                    font-size: 13px;
+                                    vertical-alignment: center;
+                                    single-line: true;
+                                    edited => { root.search(self.text); }
+                                  }
+                                }
+                                Text {
+                                    x: 34px;
+                                    height: parent.height;
+                                    visible: search.text == "";
+                                    text: @tr("Search   \\q4   \\qwen   \\>10g");
+                                    color: Pal.dim;
+                                    font-size: 13px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                            ListView {
+                                vertical-stretch: 1;
+                                for m[i] in root.models: Rectangle {
+                                    height: 54px;
+                                    border-radius: 8px;
+                                    background: i == root.current ? Pal.raised : row-ta.has-hover ? Pal.hover.with-alpha(0.5) : transparent;
+                                    HorizontalLayout {
+                                        padding-left: 12px;
+                                        padding-right: 12px;
+                                        spacing: 10px;
+                                        VerticalLayout {
+                                            alignment: center;
+                                            spacing: 3px;
+                                            Text { text: m.name; color: i == root.current ? Pal.text : #d0d0d5; font-size: 13px; overflow: elide; }
+                                            Text { text: m.sub; color: Pal.dim; font-size: 11px; overflow: elide; }
+                                        }
+                                        VerticalLayout {
+                                            alignment: center;
+                                            spacing: 6px;
+                                            width: 56px;
+                                            Text { text: m.size; color: Pal.dim; font-size: 11px; horizontal-alignment: right; }
+                                            HorizontalLayout { alignment: end; Dot { state: m.fit; } }
+                                        }
+                                    }
+                                    row-ta := TouchArea { clicked => { root.select(i); } }
+                                }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 16px;
+                        horizontal-stretch: 1;
+                        Card {
+                            vertical-stretch: 0;
+                            VerticalLayout {
+                                padding: 20px;
+                                spacing: 14px;
+                                if !root.has-model: Text {
+                                    text: root.folder-count == 0 ? @tr("No model folders") : @tr("Pick a model from the list");
+                                    color: Pal.muted;
+                                    font-size: 14px;
+                                }
+                                if root.has-model: VerticalLayout {
+                                    spacing: 14px;
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        Text { text: root.details.name; color: Pal.text; font-size: 20px; font-weight: 600; overflow: elide; }
+                                        Text { text: root.details.path; color: Pal.dim; font-size: 11px; overflow: elide; }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 24px;
+                                        VerticalLayout {
+                                            Field { label: @tr("Architecture"); value: root.details.arch; }
+                                            Field { label: @tr("Parameters"); value: root.details.params; }
+                                            Field { label: @tr("Quantization"); value: root.details.quant; }
+                                            Field { label: @tr("Size"); value: root.details.size; }
+                                        }
+                                        VerticalLayout {
+                                            Field { label: @tr("Max context"); value: root.details.ctx-max; }
+                                            Field { label: @tr("Layers"); value: root.details.layers; }
+                                            Field { label: @tr("Experts"); value: root.details.experts; }
+                                            Field { label: @tr("Source"); value: root.details.source; }
+                                        }
+                                    }
+                                    Divider { }
+                                    HorizontalLayout {
+                                        spacing: 14px;
+                                        VerticalLayout {
+                                            spacing: 6px;
+                                            horizontal-stretch: 2;
+                                            Caption { text: @tr("PRESET"); }
+                                            Select {
+                                                options: root.presets;
+                                                index <=> root.preset-index;
+                                                selected(i) => { root.preset-changed(i); }
+                                            }
+                                        }
+                                        VerticalLayout {
+                                            spacing: 6px;
+                                            horizontal-stretch: 1;
+                                            Caption { text: @tr("CONTEXT"); }
+                                            Select {
+                                                options: root.ctx-options;
+                                                index <=> root.ctx-index;
+                                                selected(i) => { root.ctx-changed(i); }
+                                            }
+                                        }
+                                    }
+                                    Rectangle {
+                                        background: Pal.bg;
+                                        border-radius: 8px;
+                                        height: args-text.preferred-height + 18px;
+                                        args-text := Text {
+                                            x: 12px;
+                                            width: parent.width - 24px;
+                                            text: root.preset-args == "" ? @tr("no arguments") : root.preset-args;
+                                            color: root.preset-args == "" ? Pal.dim : Pal.muted;
+                                            font-family: "Consolas";
+                                            font-size: 12px;
+                                            wrap: word-wrap;
+                                            vertical-alignment: center;
+                                            height: parent.height;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        spacing: 7px;
+                                        HorizontalLayout {
+                                            Caption { text: @tr("MEMORY"); horizontal-stretch: 1; }
+                                            Text {
+                                                text: root.fit-text;
+                                                color: root.fit-state == 0 ? Pal.ok : root.fit-state == 1 ? Pal.warn : Pal.err;
+                                                font-size: 12px;
+                                            }
+                                        }
+                                        Bar { height: 6px; border-radius: 3px; a: root.need-gpu; b: root.need-ram; }
+                                        Text { text: root.need-text; color: Pal.dim; font-size: 11px; }
+                                    }
+                                }
+                            }
+                        }
+                        Card {
+                            vertical-stretch: 1;
+                            VerticalLayout {
+                                padding: 18px;
+                                spacing: 12px;
+                                HorizontalLayout {
+                                    spacing: 10px;
+                                    VerticalLayout { alignment: center; Dot { state: root.server-state == 2 ? 0 : root.server-state == 1 ? 1 : root.server-state == 3 ? 2 : -1; } }
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 1;
+                                        spacing: 2px;
+                                        Text { text: root.server-text; color: Pal.text; font-size: 14px; font-weight: 500; overflow: elide; }
+                                        if root.server-url != "": Text { text: root.server-url; color: Pal.dim; font-size: 11px; }
+                                    }
+                                    if root.server-state == 0 || root.server-state == 3: Btn {
+                                        text: @tr("Run");
+                                        icon: "\u{E768}";
+                                        primary: true;
+                                        enabled: root.has-model;
+                                        clicked => { root.server-start(); }
+                                    }
+                                    if root.server-state == 2: Btn { text: @tr("Chat"); icon: "\u{E8BD}"; primary: true; clicked => { root.page = 0; } }
+                                    if root.server-state == 2: Btn { icon: "\u{E774}"; text: @tr("Browser"); clicked => { root.open-browser(); } }
+                                    if root.server-state == 1 || root.server-state == 2: Btn { text: @tr("Stop"); danger: true; clicked => { root.server-stop(); } }
+                                    Btn { icon: "\u{E756}"; text: @tr("Log"); clicked => { root.toggle-log(); } }
+                                }
+                                if root.server-args != "": Text {
+                                    text: root.server-args;
+                                    color: Pal.dim;
+                                    font-family: "Consolas";
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                }
+                                if root.show-log: Rectangle {
+                                    vertical-stretch: 1;
+                                    background: #0a0a0b;
+                                    border-radius: 8px;
+                                    ScrollView {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        content-width: self.visible-width;
+                                        content-height: log.preferred-height + 20px;
+                                        log := Selectable {
+                                            x: 12px;
+                                            y: 10px;
+                                            width: parent.width - 24px;
+                                            text: root.log-text;
+                                            font-family: "Consolas";
+                                            font-size: 11px;
+                                            color: Pal.muted;
+                                        }
+                                    }
+                                }
+                                if !root.show-log: Rectangle { vertical-stretch: 1; }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.page == 2: VerticalLayout {
+                PageHead {
+                    title: @tr("Presets");
+                    Btn { y: 15px; icon: "\u{E710}"; text: @tr("New"); clicked => { root.p-new(); } }
+                }
+                HorizontalLayout {
+                    padding: 20px;
+                    padding-top: 0;
+                    spacing: 16px;
+                    vertical-stretch: 1;
+                    Card {
+                        width: 280px;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 2px;
+                            for p[i] in root.preset-rows: Rectangle {
+                                height: 50px;
+                                border-radius: 8px;
+                                background: i == root.preset-sel ? Pal.raised : pta.has-hover ? Pal.hover.with-alpha(0.5) : transparent;
+                                VerticalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    alignment: center;
+                                    spacing: 3px;
+                                    Text { text: p.name; color: i == root.preset-sel ? Pal.text : #d0d0d5; font-size: 13px; overflow: elide; }
+                                    Text { text: p.users; color: Pal.dim; font-size: 11px; overflow: elide; }
+                                }
+                                pta := TouchArea { clicked => { root.p-select(i); } }
+                            }
+                            Rectangle { vertical-stretch: 1; }
+                        }
+                    }
+                    Card {
+                        horizontal-stretch: 1;
+                        VerticalLayout {
+                            padding: 22px;
+                            spacing: 10px;
+                            Caption { text: @tr("NAME"); }
+                            TextField { text <=> root.p-name; placeholder: @tr("For example, qwen 30b MoE"); }
+                            Rectangle { height: 6px; }
+                            Caption { text: @tr("LLAMA-SERVER ARGUMENTS"); }
+                            Rectangle {
+                                height: 170px;
+                                border-radius: 8px;
+                                background: #0a0a0b;
+                                border-width: 1px;
+                                border-color: args-in.has-focus ? #44444b : Pal.border;
+                                FocusScope {
+                                  x: 12px;
+                                  y: 10px;
+                                  width: parent.width - 24px;
+                                  height: parent.height - 20px;
+                                  capture-key-pressed(e) => {
+        if (e.modifiers.control && !e.modifiers.alt) {
+            if (e.text == "ф" || e.text == "Ф") { args-in.select-all(); return accept; }
+            if (e.text == "с" || e.text == "С") { args-in.copy(); return accept; }
+            if (e.text == "м" || e.text == "М") { args-in.paste(); return accept; }
+            if (e.text == "ч" || e.text == "Ч") { args-in.cut(); return accept; }
+        }
+                                    return reject;
+                                  }
+                                  args-in := TextInput {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text <=> root.p-args;
+                                    single-line: false;
+                                    wrap: word-wrap;
+                                    font-family: "Consolas";
+                                    font-size: 13px;
+                                    color: Pal.text;
+                                    selection-background-color: Pal.sel;
+                                    selection-foreground-color: Pal.text;
+                                  }
+                                }
+                                Text {
+                                    x: 12px;
+                                    y: 10px;
+                                    visible: root.p-args == "";
+                                    text: "-ngl 99 -c 32768 -fa on --n-cpu-moe 20";
+                                    font-family: "Consolas";
+                                    font-size: 13px;
+                                    color: Pal.dim;
+                                }
+                            }
+                            Text {
+                                text: "-c 16384   -ngl all   --n-cpu-moe 20   -ctk q8_0 -ctv q8_0   --temp 0.7   --top-k 20   --top-p 0.8";
+                                color: Pal.dim;
+                                font-size: 12px;
+                                wrap: word-wrap;
+                            }
+                            Text { text: root.p-users; color: Pal.muted; font-size: 12px; wrap: word-wrap; }
+                            Rectangle { height: 4px; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Btn { text: @tr("Save"); icon: "\u{E74E}"; primary: true; clicked => { root.p-save(); } }
+                                Btn { text: @tr("Use for current model"); enabled: root.has-model; clicked => { root.p-assign(); } }
+                                Btn { text: @tr("Duplicate"); icon: "\u{E8C8}"; clicked => { root.p-copy(); } }
+                                Rectangle { horizontal-stretch: 1; }
+                                Btn { text: @tr("Delete"); icon: "\u{E74D}"; danger: true; enabled: !root.p-locked; clicked => { root.p-delete(); } }
+                            }
+                            if root.p-note != "": Text { text: root.p-note; color: Pal.ok; font-size: 12px; }
+                            Rectangle { vertical-stretch: 1; }
+                        }
+                    }
+                }
+            }
+
+            if root.page == 3: ScrollView {
+                content-width: self.visible-width;
+                content-height: settings.preferred-height;
+                settings := HorizontalLayout {
+                    width: parent.width;
+                    alignment: center;
+                    VerticalLayout {
+                        width: min(root.width - 268px - 64px, 760px);
+                        padding-top: 22px;
+                        padding-bottom: 40px;
+                        spacing: 10px;
+                        Text { text: @tr("Settings"); color: Pal.text; font-size: 22px; font-weight: 600; }
+                        Rectangle { height: 10px; }
+
+                        Caption { text: @tr("LANGUAGE"); }
+                        Card {
+                            VerticalLayout {
+                                SettingRow {
+                                    label: @tr("Interface language");
+                                    Select { width: 180px; options: ["English", "Русский"]; index <=> root.s-lang; selected(i) => { root.set("lang", i); } }
+                                }
+                            }
+                        }
+                        Rectangle { height: 14px; }
+
+                        Caption { text: @tr("SERVER"); }
+                        Card {
+                            VerticalLayout {
+                                SettingRow {
+                                    label: @tr("llama.cpp folder");
+                                    hint: root.s-llama-found;
+                                    TextField { width: 280px; text <=> root.s-llama; placeholder: @tr("search PATH and WinGet"); edited(t) => { root.set("llama", t); } }
+                                    Btn { text: @tr("Browse"); clicked => { root.browse-llama(); } }
+                                }
+                                Divider { }
+                                SettingRow {
+                                    label: @tr("Default context");
+                                    hint: "-c";
+                                    Select { width: 180px; options: root.ctx-options; index <=> root.s-ctx; selected(i) => { root.set("ctx", i); } }
+                                }
+                                Divider { }
+                                SettingRow {
+                                    label: @tr("GPU layers");
+                                    hint: @tr("-ngl. -1 auto, 999 all");
+                                    TextField { width: 120px; text <=> root.s-ngl; edited(t) => { root.set("ngl", t); } }
+                                }
+                                Divider { }
+                                SettingRow {
+                                    label: "Flash attention";
+                                    Select { width: 120px; options: ["auto", "on", "off"]; index <=> root.s-fa; selected(i) => { root.set("fa", i); } }
+                                }
+                                Divider { }
+                                SettingRow {
+                                    label: @tr("CPU threads");
+                                    hint: @tr("0 auto");
+                                    TextField { width: 120px; text <=> root.s-threads; edited(t) => { root.set("threads", t); } }
+                                }
+                                Divider { }
+                                SettingRow {
+                                    label: @tr("Temperature");
+                                    hint: "--temp";
+                                    TextField { width: 120px; text <=> root.s-temp; edited(t) => { root.set("temp", t); } }
+                                }
+                                Divider { }
+                                SettingRow {
+                                    label: @tr("Port");
+                                    TextField { width: 120px; text <=> root.s-port; edited(t) => { root.set("port", t); } }
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 8px; }
+                        Caption { text: @tr("FLAGS"); }
+                        Card {
+                            VerticalLayout {
+                                SettingRow {
+                                    label: @tr("Jinja templates");
+                                    hint: "--jinja";
+                                    Toggle { checked <=> root.s-jinja; toggled(v) => { root.set("jinja", v ? "1" : "0"); } }
+                                }
+                                Divider { }
+                                SettingRow {
+                                    label: @tr("MoE experts on CPU");
+                                    hint: "--cpu-moe";
+                                    Toggle { checked <=> root.s-cpu-moe; toggled(v) => { root.set("cpu_moe", v ? "1" : "0"); } }
+                                }
+                                Divider { }
+                                SettingRow {
+                                    label: @tr("Load weights into RAM");
+                                    hint: "--load-mode none";
+                                    Toggle { checked <=> root.s-ram; toggled(v) => { root.set("no_mmap", v ? "1" : "0"); } }
+                                }
+                                Divider { }
+                                SettingRow {
+                                    label: @tr("Compressed KV cache");
+                                    hint: "-ctk q8_0 -ctv q8_0";
+                                    Toggle { checked <=> root.s-kv; toggled(v) => { root.set("kv", v ? "1" : "0"); } }
+                                }
+                                Divider { }
+                                SettingRow {
+                                    label: @tr("No thinking");
+                                    hint: "--reasoning off";
+                                    Toggle { checked <=> root.s-no-think; toggled(v) => { root.set("reasoning", v ? "1" : "0"); } }
+                                }
+                                Divider { }
+                                SettingRow {
+                                    label: @tr("Hide thinking");
+                                    hint: "<think>";
+                                    Toggle { checked <=> root.s-strip; toggled(v) => { root.set("strip_think", v ? "1" : "0"); } }
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 8px; }
+                        Caption { text: @tr("AGENT AND WEB"); }
+                        Card {
+                            VerticalLayout {
+                                SettingRow {
+                                    label: @tr("Web");
+                                    hint: "fetch_url, web_search";
+                                    Toggle { checked: root.web-on; toggled(v) => { root.set("web", v ? "1" : "0"); } }
+                                }
+                                Divider { }
+                                SettingRow {
+                                    label: @tr("Search key");
+                                    hint: @tr("Brave, Tavily (tvly-…) or SearXNG URL");
+                                    TextField { width: 280px; secret: true; text <=> root.s-search; placeholder: @tr("not set"); edited(t) => { root.set("search", t); } }
+                                }
+                                Divider { }
+                                SettingRow {
+                                    label: @tr("Agent steps per answer");
+                                    
+                                    TextField { width: 120px; text <=> root.s-steps; edited(t) => { root.set("steps", t); } }
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 8px; }
+                        Caption { text: @tr("MODEL FOLDERS"); }
+                        Card {
+                            VerticalLayout {
+                                for f[i] in root.s-folders: VerticalLayout {
+                                    if i > 0: Divider { }
+                                    HorizontalLayout {
+                                        padding-left: 18px;
+                                        padding-right: 10px;
+                                        height: 46px;
+                                        spacing: 10px;
+                                        Icon { width: 16px; text: "\u{E8B7}"; font-size: 13px; }
+                                        Text { text: f; color: Pal.text; font-size: 13px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                                        IconBtn { y: 7px; icon: "\u{E74D}"; size: 12px; clicked => { root.remove-folder(i); } }
+                                    }
+                                }
+                                if root.s-folders.length > 0: Divider { }
+                                HorizontalLayout {
+                                    padding: 10px;
+                                    padding-left: 12px;
+                                    alignment: LayoutAlignment.start;
+                                    Btn { icon: "\u{E710}"; text: @tr("Add folder"); clicked => { root.add-folder(); } }
+                                }
+                            }
+                        }
+
+                        Rectangle { height: 8px; }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            Text { text: root.s-file; color: Pal.dim; font-size: 11px; vertical-alignment: center; overflow: elide; horizontal-stretch: 1; }
+                            Btn { text: @tr("Open folder"); clicked => { root.open-config(); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
