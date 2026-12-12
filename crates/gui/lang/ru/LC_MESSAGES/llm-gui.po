@@ -130,12 +130,6 @@ msgstr "Например, qwen 30b MoE"
 msgid "LLAMA-SERVER ARGUMENTS"
 msgstr "АРГУМЕНТЫ LLAMA-SERVER"
 
-msgid "Save"
-msgstr "Сохранить"
-
-msgid "Use for current model"
-msgstr "Для текущей модели"
-
 msgid "Duplicate"
 msgstr "Копия"
 
@@ -225,3 +219,39 @@ msgstr "Добавить папку"
 
 msgid "Open folder"
 msgstr "Открыть папку"
+
+msgid "MODEL"
+msgstr "МОДЕЛЬ"
+
+msgid "Project"
+msgstr "Проект"
+
+msgid "Projects"
+msgstr "Проекты"
+
+msgid "A project keeps instructions, a working folder and a memory shared by all of its chats."
+msgstr "В проекте хранятся инструкции, рабочая папка и память, общие для всех его чатов."
+
+msgid "FOLDER"
+msgstr "ПАПКА"
+
+msgid "Choose"
+msgstr "Выбрать"
+
+msgid "Remove"
+msgstr "Убрать"
+
+msgid "INSTRUCTIONS"
+msgstr "ИНСТРУКЦИИ"
+
+msgid "Added to every chat of the project"
+msgstr "Добавляются в каждый чат проекта"
+
+msgid "The model writes facts here with the remember tool. All chats of the project read it."
+msgstr "Модель записывает сюда факты инструментом remember. Её читают все чаты проекта."
+
+msgid "CHATS"
+msgstr "ЧАТЫ"
+
+msgid "{}s"
+msgstr "{} с"

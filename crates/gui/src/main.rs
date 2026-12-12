@@ -16,7 +16,7 @@ mod gpu;
 use llm_core::{
     args::split_extra,
     assistant::{self, Event, Settings},
-    config::{Config, ConfigStore, Preset},
+    config::{Config, ConfigStore, Preset, Project},
     history::{self, Chat, ChatMeta, ChatStore},
     launch,
     models::{filter_models, Model, ModelScanner, ModelSource},
@@ -64,6 +64,7 @@ struct App {
     presets_shown: Vec<String>,
 
     chats: ChatStore,
+    metas: Vec<ChatMeta>,
     chat: Chat,
     needs_title: bool,
     items: Rc<VecModel<ChatItem>>,
@@ -77,6 +78,8 @@ struct App {
     open_tool: Option<usize>,
 
     preset_sel: usize,
+    project_sel: usize,
+    projects_dir: PathBuf,
 }
 
 thread_local! {
@@ -361,7 +364,7 @@ impl App {
                         app.url = url;
                         app.set_server(2, tf!("{name} is running", "{name} работает"));
                         if let Some(text) = app.pending.take() {
-                            app.ui().set_chat_note(SharedString::new());
+                            app.ui().set_chat_wait(SharedString::new());
                             app.chat_run(text);
                         }
                     });
@@ -382,7 +385,7 @@ impl App {
             self.chat_push(4, msg);
             let ui = self.ui();
             ui.set_chat_busy(false);
-            ui.set_chat_note(SharedString::new());
+            ui.set_chat_wait(SharedString::new());
         }
     }
 
@@ -568,7 +571,7 @@ fn rebuild(messages: &[Value]) -> Vec<ChatItem> {
                 for c in m.get("tool_calls").and_then(Value::as_array).into_iter().flatten() {
                     let name = c.pointer("/function/name").and_then(Value::as_str).unwrap_or_default();
                     let args: Value = c.pointer("/function/arguments").and_then(Value::as_str).and_then(|a| serde_json::from_str(a).ok()).unwrap_or_default();
-                    let arg = ["path", "query", "url"].iter().map(|k| s(&args, k)).find(|v| !v.is_empty()).unwrap_or_default();
+                    let arg = ["path", "query", "url", "text"].iter().map(|k| s(&args, k)).find(|v| !v.is_empty()).unwrap_or_default();
                     calls.insert(s(c, "id"), items.len());
                     items.push(ChatItem { role: 3, title: format!("{name}  {arg}").into(), state: 2, ..Default::default() });
                 }
@@ -599,12 +602,22 @@ impl App {
             .unwrap_or_default();
         ui.set_folder_name(name.into());
         ui.set_web_on(self.cfg.flag_web);
+        let index = self.cfg.projects.iter().position(|p| p.id == self.chat.project).map_or(0, |i| i as i32 + 1);
+        ui.set_project_index(index);
+    }
+
+    fn touch_meta(&mut self, c: &Chat) {
+        self.metas.retain(|m| m.id != c.id);
+        if !c.id.is_empty() {
+            self.metas.push(ChatMeta { id: c.id.clone(), title: c.title.clone(), updated: c.updated, project: c.project.clone() });
+            self.metas.sort_by(|a, b| b.updated.cmp(&a.updated));
+        }
     }
 
     fn refresh_chats(&self) {
-        let list: Vec<ChatMeta> = self.chats.list();
         let mut last = "";
-        let rows: Vec<ChatRow> = list
+        let rows: Vec<ChatRow> = self
+            .metas
             .iter()
             .map(|c| {
                 let g = group_of(c.updated);
@@ -639,6 +652,9 @@ impl App {
         if let Err(e) = self.chats.save(&self.chat) {
             self.chat_push(4, tf!("Could not save the chat: {e:#}", "Не удалось сохранить чат: {e:#}"));
         }
+        let c = std::mem::take(&mut self.chat);
+        self.touch_meta(&c);
+        self.chat = c;
         self.refresh_chats();
     }
 
@@ -660,7 +676,7 @@ impl App {
         self.pending = Some(text);
         let ui = self.ui();
         ui.set_chat_busy(true);
-        ui.set_chat_note(tf!("Loading {}…", "Загружаю {}…", model.name).into());
+        ui.set_chat_wait(tf!("Loading {}", "Загружаю {}", model.name).into());
         if !(self.state == 1 && self.running.as_ref() == Some(&model.path)) {
             self.server_start();
         }
@@ -674,10 +690,26 @@ impl App {
             self.needs_title = true;
         }
         self.chat.model = self.selected().map(|m| m.name.clone()).unwrap_or_default();
+        let project = self.cfg.projects.iter().find(|p| p.id == self.chat.project);
+        let notes = project.map(|p| self.notes_path(&p.id));
+        let mut context = String::new();
+        if let (Some(p), Some(path)) = (project, &notes) {
+            context = format!(" This chat is part of the project \"{}\".", p.name);
+            if !p.prompt.trim().is_empty() {
+                context.push_str(&format!("\n\nProject instructions:\n{}", p.prompt.trim()));
+            }
+            let mem = std::fs::read_to_string(path).unwrap_or_default();
+            if !mem.trim().is_empty() {
+                context.push_str(&format!("\n\nProject memory, saved in earlier chats:\n{}", mem.trim()));
+            }
+        }
+        let folder = self.chat.folder.clone().or_else(|| project.and_then(|p| p.folder.clone()));
         let settings = Settings {
             base_url: self.url.clone(),
             temperature: self.cfg.temp,
-            sandbox: self.chat.folder.clone().filter(|p| p.is_dir()),
+            sandbox: folder.filter(|p| p.is_dir()),
+            context,
+            notes,
             web: self.cfg.flag_web,
             search_key: self.cfg.search.clone(),
             max_steps: self.cfg.agent.max_steps.max(3),
@@ -694,6 +726,7 @@ impl App {
         self.chat_gen += 1;
         let gen = self.chat_gen;
         self.ui().set_chat_busy(true);
+        self.ui().set_chat_wait(t("Thinking", "Думает").into());
         self.chat_task = Some(self.rt.spawn(async move {
             let emit = move |ev: Event| post(move |app| app.chat_event(gen, ev));
             let err = assistant::run(&settings, &mut msgs, &emit).await.err().map(|e| format!("{e:#}"));
@@ -708,6 +741,9 @@ impl App {
         let ok = err.is_none();
         self.chat.messages = msgs;
         self.save_chat();
+        if self.cfg.projects.get(self.project_sel).is_some_and(|p| p.id == self.chat.project) {
+            self.refresh_projects();
+        }
         self.chat_finish(err);
         if ok && self.needs_title {
             self.needs_title = false;
@@ -726,12 +762,16 @@ impl App {
         if self.chat.id == id {
             self.chat.title = title;
             let _ = self.chats.save(&self.chat);
-            self.refresh_chats();
+            let c = std::mem::take(&mut self.chat);
+            self.touch_meta(&c);
+            self.chat = c;
         } else if let Ok(mut c) = self.chats.load(id) {
             c.title = title;
             let _ = self.chats.save(&c);
-            self.refresh_chats();
+            self.touch_meta(&c);
         }
+        self.refresh_chats();
+        self.refresh_projects();
     }
 
     fn close_answer(&mut self) {
@@ -772,11 +812,14 @@ impl App {
                     let tail = buf.trim_end();
                     let from = tail.char_indices().rev().nth(299).map_or(0, |(k, _)| k);
                     let shown = tail[from..].trim_start();
-                    self.chat_update(i, |it| it.title = tf!("Thinking… {shown}", "Думает… {shown}").into());
+                    self.chat_update(i, |it| it.title = shown.into());
                 }
                 self.open_reason = Some((i, buf));
             }
             Event::Token(t) => {
+                if self.open_answer.is_none() {
+                    self.ui().set_chat_wait(SharedString::new());
+                }
                 self.close_reason();
                 let (i, mut buf) = self.open_answer.take().unwrap_or_else(|| (self.chat_push(1, String::new()), String::new()));
                 buf.push_str(&t);
@@ -787,6 +830,7 @@ impl App {
                 self.open_answer = Some((i, buf));
             }
             Event::StepDone => {
+                self.ui().set_chat_wait(SharedString::new());
                 self.close_reason();
                 self.close_answer();
             }
@@ -797,6 +841,7 @@ impl App {
                 self.open_tool = Some(i);
             }
             Event::ToolResult { ok, text } => {
+                self.ui().set_chat_wait(t("Thinking", "Думает").into());
                 if let Some(i) = self.open_tool.take() {
                     self.chat_update(i, |it| {
                         it.state = if ok { 1 } else { 2 };
@@ -821,6 +866,7 @@ impl App {
         self.approve_tx = None;
         let ui = self.ui();
         ui.set_chat_busy(false);
+        ui.set_chat_wait(SharedString::new());
         ui.set_approve_text(SharedString::new());
         if let Some(e) = err {
             self.chat_push(4, e);
@@ -830,7 +876,7 @@ impl App {
     fn chat_stop(&mut self) {
         if self.pending.take().is_some() {
             self.ui().set_chat_busy(false);
-            self.ui().set_chat_note(SharedString::new());
+            self.ui().set_chat_wait(SharedString::new());
             self.chat_push(5, t("Cancelled", "Отменено").into());
             return;
         }
@@ -876,7 +922,9 @@ impl App {
             self.chat_new();
         }
         let _ = self.chats.delete(id);
+        self.metas.retain(|m| m.id != id);
         self.refresh_chats();
+        self.refresh_projects();
     }
 
     fn chat_set_folder(&mut self, dir: Option<PathBuf>) {
@@ -887,6 +935,26 @@ impl App {
             let _ = self.chats.save(&self.chat);
         }
         self.chat_header();
+    }
+
+    fn chat_project(&mut self, i: usize) {
+        match i.checked_sub(1).and_then(|k| self.cfg.projects.get(k)) {
+            Some(p) => {
+                self.chat.project = p.id.clone();
+                if p.folder.is_some() {
+                    self.chat.folder = p.folder.clone();
+                }
+            }
+            None => self.chat.project.clear(),
+        }
+        if !self.chat.id.is_empty() {
+            let _ = self.chats.save(&self.chat);
+            let c = std::mem::take(&mut self.chat);
+            self.touch_meta(&c);
+            self.chat = c;
+        }
+        self.chat_header();
+        self.refresh_projects();
     }
 
     fn chat_rename(&mut self, id: &str, title: &str) {
@@ -924,6 +992,24 @@ impl App {
     }
 
     fn refresh_presets(&mut self) {
+        self.refresh_preset_rows();
+        let ui = self.ui();
+        let p = &self.cfg.presets[self.preset_sel];
+        ui.set_p_name(p.name.clone().into());
+        ui.set_p_args(p.args.clone().into());
+        ui.set_p_locked(p.name == "Default");
+        let mut options = vec![SharedString::from("—")];
+        options.extend(self.models.iter().map(|m| SharedString::from(m.name.as_str())));
+        let index = self
+            .models
+            .iter()
+            .position(|m| self.cfg.model_presets.get(&m.name) == Some(&p.name))
+            .map_or(0, |i| i as i32 + 1);
+        ui.set_p_model_options(ModelRc::new(VecModel::from(options)));
+        ui.set_p_model_index(index);
+    }
+
+    fn refresh_preset_rows(&mut self) {
         if self.cfg.presets.is_empty() {
             self.cfg.presets.push(Preset { name: "Default".into(), args: String::new() });
         }
@@ -938,9 +1024,6 @@ impl App {
         ui.set_preset_rows(ModelRc::new(VecModel::from(rows)));
         ui.set_preset_sel(self.preset_sel as i32);
         let p = &self.cfg.presets[self.preset_sel];
-        ui.set_p_name(p.name.clone().into());
-        ui.set_p_args(p.args.clone().into());
-        ui.set_p_locked(p.name == "Default");
         let users = self.preset_users(&p.name);
         ui.set_p_users(if p.name == "Default" { users } else { tf!("Used by: {users}", "Используют: {users}") }.into());
     }
@@ -952,6 +1035,12 @@ impl App {
     }
 
     fn p_note(&self, text: &str) {
+        self.ui().set_p_err(false);
+        self.ui().set_p_note(text.into());
+    }
+
+    fn p_error(&self, text: &str) {
+        self.ui().set_p_err(true);
         self.ui().set_p_note(text.into());
     }
 
@@ -962,16 +1051,19 @@ impl App {
         let i = self.preset_sel;
         let old = self.cfg.presets[i].name.clone();
         if name.is_empty() {
-            return self.p_note(t("The name can't be empty", "Название не может быть пустым"));
+            return self.p_error(t("The name can't be empty", "Название не может быть пустым"));
         }
         if old == "Default" && name != "Default" {
-            return self.p_note(t("Default can't be renamed", "Default нельзя переименовать"));
+            return self.p_error(t("Default can't be renamed", "Default нельзя переименовать"));
         }
         if name == "Custom" || self.cfg.presets.iter().enumerate().any(|(j, p)| j != i && p.name == name) {
-            return self.p_note(t("A preset with this name already exists", "Пресет с таким названием уже есть"));
+            return self.p_error(t("A preset with this name already exists", "Пресет с таким названием уже есть"));
         }
         if let Err(e) = split_extra(&args) {
-            return self.p_note(&format!("{e:#}"));
+            return self.p_error(&format!("{e:#}"));
+        }
+        if self.cfg.presets[i].name == name && self.cfg.presets[i].args == args {
+            return self.p_note("");
         }
         self.cfg.presets[i] = Preset { name: name.clone(), args };
         if old != name {
@@ -985,9 +1077,9 @@ impl App {
             }
         }
         self.save();
-        self.refresh_presets();
+        self.refresh_preset_rows();
         self.refresh_list();
-        self.p_note(t("Saved", "Сохранено"));
+        self.p_note("");
     }
 
     fn unique_name(&self, base: &str) -> String {
@@ -1029,14 +1121,17 @@ impl App {
         self.p_note(&tf!("Deleted “{name}”", "«{name}» удалён"));
     }
 
-    fn p_assign(&mut self) {
-        let Some(model) = self.selected().map(|m| m.name.clone()) else { return };
+    fn p_model(&mut self, i: usize) {
         let name = self.cfg.presets[self.preset_sel].name.clone();
-        self.cfg.model_presets.insert(model.clone(), name);
+        match i.checked_sub(1).and_then(|k| self.models.get(k)) {
+            Some(m) => {
+                self.cfg.model_presets.insert(m.name.clone(), name);
+            }
+            None => self.cfg.model_presets.retain(|_, v| *v != name),
+        }
         self.save();
         self.refresh_presets();
         self.refresh_list();
-        self.p_note(&tf!("Assigned to {model}", "Назначен для {model}"));
     }
 }
 
@@ -1143,8 +1238,125 @@ impl App {
         }
     }
 
+    fn notes_path(&self, id: &str) -> PathBuf {
+        let safe: String = id.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').collect();
+        self.projects_dir.join(format!("{safe}.md"))
+    }
+
+    fn refresh_projects(&mut self) {
+        let ui = self.ui();
+        let mut names = vec![SharedString::from(t("No project", "Без проекта"))];
+        names.extend(self.cfg.projects.iter().map(|p| SharedString::from(p.name.as_str())));
+        ui.set_projects(ModelRc::new(VecModel::from(names)));
+        let list = &self.metas;
+        let rows: Vec<PresetRow> = self
+            .cfg
+            .projects
+            .iter()
+            .map(|p| {
+                let n = list.iter().filter(|c| c.project == p.id).count();
+                PresetRow { name: p.name.clone().into(), users: tf!("Chats: {n}", "Чатов: {n}").into() }
+            })
+            .collect();
+        ui.set_project_rows(ModelRc::new(VecModel::from(rows)));
+        self.project_sel = self.project_sel.min(self.cfg.projects.len().saturating_sub(1));
+        ui.set_project_sel(self.project_sel as i32);
+        let Some(p) = self.cfg.projects.get(self.project_sel) else {
+            ui.set_j_name(SharedString::new());
+            return;
+        };
+        ui.set_j_name(p.name.clone().into());
+        ui.set_j_prompt(p.prompt.clone().into());
+        ui.set_j_notes(std::fs::read_to_string(self.notes_path(&p.id)).unwrap_or_default().into());
+        ui.set_j_folder(p.folder.as_ref().map(|f| f.display().to_string()).unwrap_or_default().into());
+        let chats: Vec<ChatRow> = list
+            .iter()
+            .filter(|c| c.project == p.id)
+            .map(|c| ChatRow { id: c.id.clone().into(), title: c.title.clone().into(), group: SharedString::new() })
+            .collect();
+        ui.set_j_chats(ModelRc::new(VecModel::from(chats)));
+    }
+
+    fn project_new(&mut self) {
+        let base = t("New project", "Новый проект");
+        let mut name = base.to_owned();
+        let mut n = 2;
+        while self.cfg.projects.iter().any(|p| p.name == name) {
+            name = format!("{base} {n}");
+            n += 1;
+        }
+        self.cfg.projects.push(Project { id: history::new_id(), name, ..Default::default() });
+        self.project_sel = self.cfg.projects.len() - 1;
+        self.save();
+        self.refresh_projects();
+    }
+
+    fn project_save(&mut self) {
+        let ui = self.ui();
+        let Some(p) = self.cfg.projects.get_mut(self.project_sel) else { return };
+        let name = ui.get_j_name().trim().to_owned();
+        if !name.is_empty() {
+            p.name = name;
+        }
+        p.prompt = ui.get_j_prompt().to_string();
+        let id = p.id.clone();
+        self.save();
+        let path = self.notes_path(&id);
+        let notes = ui.get_j_notes();
+        if notes.is_empty() {
+            let _ = std::fs::remove_file(&path);
+        } else if std::fs::create_dir_all(&self.projects_dir).is_ok() {
+            let _ = std::fs::write(&path, notes.as_bytes());
+        }
+        let mut names = vec![SharedString::from(t("No project", "Без проекта"))];
+        names.extend(self.cfg.projects.iter().map(|p| SharedString::from(p.name.as_str())));
+        ui.set_projects(ModelRc::new(VecModel::from(names)));
+        if let Some(mut row) = ui.get_project_rows().row_data(self.project_sel) {
+            row.name = self.cfg.projects[self.project_sel].name.clone().into();
+            ui.get_project_rows().set_row_data(self.project_sel, row);
+        }
+    }
+
+    fn project_folder(&mut self, dir: Option<PathBuf>) {
+        let Some(p) = self.cfg.projects.get_mut(self.project_sel) else { return };
+        p.folder = dir.clone();
+        let id = p.id.clone();
+        self.save();
+        if self.chat.project == id {
+            self.chat.folder = dir;
+            if !self.chat.id.is_empty() {
+                let _ = self.chats.save(&self.chat);
+            }
+            self.chat_header();
+        }
+        self.refresh_projects();
+    }
+
+    fn project_delete(&mut self) {
+        if self.project_sel >= self.cfg.projects.len() {
+            return;
+        }
+        let p = self.cfg.projects.remove(self.project_sel);
+        let _ = std::fs::remove_file(self.notes_path(&p.id));
+        self.project_sel = self.project_sel.saturating_sub(1);
+        self.save();
+        self.chat_header();
+        self.refresh_projects();
+    }
+
+    fn project_chat(&mut self) {
+        let Some(p) = self.cfg.projects.get(self.project_sel).cloned() else { return };
+        self.chat_new();
+        self.chat.project = p.id;
+        if p.folder.is_some() {
+            self.chat.folder = p.folder;
+        }
+        self.chat_header();
+    }
+
     fn relang(&mut self) {
         set_lang(&self.cfg.lang);
+        self.refresh_projects();
         self.refresh_list();
         self.refresh_chats();
         self.refresh_presets();
@@ -1197,6 +1409,9 @@ fn main() -> Result<()> {
     cfg.normalize();
     let scanner = ModelScanner::new(base.join("llm-cache.json"))?;
     let rt = Arc::new(tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build()?);
+    // Рантайм не должен уничтожаться при выходе: к этому моменту Windows уже остановила его потоки, и ожидание их завершения вешает процесс.
+    static KEEP: std::sync::OnceLock<Arc<Runtime>> = std::sync::OnceLock::new();
+    let _ = KEEP.set(rt.clone());
 
     let ui = AppWindow::new()?;
     let app = Rc::new(RefCell::new(App {
@@ -1219,6 +1434,9 @@ fn main() -> Result<()> {
         hw: Hw::default(),
         presets_shown: Vec::new(),
         chats: ChatStore::new(base.join("chats")),
+        metas: Vec::new(),
+        projects_dir: base.join("projects"),
+        project_sel: 0,
         needs_title: false,
         items: Rc::new(VecModel::default()),
         chat_task: None,
@@ -1312,7 +1530,21 @@ fn main() -> Result<()> {
     ui.on_p_new(|| with_app(App::p_new));
     ui.on_p_copy(|| with_app(App::p_copy));
     ui.on_p_delete(|| with_app(App::p_delete));
-    ui.on_p_assign(|| with_app(App::p_assign));
+    ui.on_p_model(|i| with_app(|a| a.p_model(i as usize)));
+    ui.on_chat_project(|i| with_app(|a| a.chat_project(i as usize)));
+    ui.on_project_new(|| with_app(App::project_new));
+    ui.on_project_select(|i| with_app(|a| {
+        a.project_sel = i as usize;
+        a.refresh_projects();
+    }));
+    ui.on_project_save(|| with_app(App::project_save));
+    ui.on_project_delete(|| with_app(App::project_delete));
+    ui.on_project_chat(|| with_app(App::project_chat));
+    ui.on_project_folder(|| {
+        let Some(dir) = rfd::FileDialog::new().set_title(t("Project folder", "Папка проекта")).pick_folder() else { return };
+        with_app(|a| a.project_folder(Some(dir)));
+    });
+    ui.on_project_folder_clear(|| with_app(|a| a.project_folder(None)));
 
     ui.on_set(|k, v| with_app(|a| a.set(&k, &v)));
     ui.on_browse_llama(|| {
@@ -1334,7 +1566,9 @@ fn main() -> Result<()> {
         let mut a = app.borrow_mut();
         a.rescan();
         a.chat_header();
+        a.metas = a.chats.list();
         a.refresh_chats();
+        a.refresh_projects();
         a.refresh_presets();
         a.fill_settings();
     }

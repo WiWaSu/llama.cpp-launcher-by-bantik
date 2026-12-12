@@ -83,6 +83,16 @@ where
     }
 }
 
+/// Проект: общие инструкции, папка и память для группы чатов.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Project {
+    pub id: String,
+    pub name: String,
+    pub prompt: String,
+    pub folder: Option<PathBuf>,
+}
+
 /// Один пользовательский пресет аргументов llama.cpp.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(default)]
@@ -190,6 +200,7 @@ pub struct Config {
     pub model_presets: BTreeMap<String, String>,
 
     pub presets: Vec<Preset>,
+    pub projects: Vec<Project>,
     #[serde(rename = "activePreset", alias = "active_preset")]
     pub active_preset: String,
 
@@ -253,6 +264,7 @@ impl Default for Config {
             show_log_panel: false,
             compact: false,
             agent: AgentConfig::default(),
+            projects: Vec::new(),
             draft_model: None,
             grammar_file: None,
             api_key: None,

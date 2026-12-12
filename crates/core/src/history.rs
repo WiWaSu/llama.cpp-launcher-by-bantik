@@ -13,6 +13,7 @@ pub struct Chat {
     pub updated: i64,
     pub model: String,
     pub folder: Option<PathBuf>,
+    pub project: String,
     pub messages: Vec<Value>,
 }
 
@@ -22,6 +23,7 @@ pub struct ChatMeta {
     pub id: String,
     pub title: String,
     pub updated: i64,
+    pub project: String,
 }
 
 pub struct ChatStore {

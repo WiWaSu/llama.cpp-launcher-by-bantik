@@ -138,6 +138,54 @@ component Btn inherits Rectangle {
     }
 }
 
+component Area inherits Rectangle {
+    in-out property <string> text;
+    in property <string> placeholder;
+    in property <string> font-family: "Segoe UI Variable Text";
+    callback edited();
+    border-radius: 8px;
+    background: #0a0a0b;
+    border-width: 1px;
+    border-color: area.has-focus ? #44444b : Pal.border;
+    FocusScope {
+        x: 12px;
+        y: 10px;
+        width: parent.width - 24px;
+        height: parent.height - 20px;
+        capture-key-pressed(e) => {
+            if (e.modifiers.control && !e.modifiers.alt) {
+                if (e.text == "ф" || e.text == "Ф") { area.select-all(); return accept; }
+                if (e.text == "с" || e.text == "С") { area.copy(); return accept; }
+                if (e.text == "м" || e.text == "М") { area.paste(); return accept; }
+                if (e.text == "ч" || e.text == "Ч") { area.cut(); return accept; }
+            }
+            return reject;
+        }
+        area := TextInput {
+            width: parent.width;
+            height: parent.height;
+            text <=> root.text;
+            edited => { root.edited(); }
+            single-line: false;
+            wrap: word-wrap;
+            font-family: root.font-family;
+            font-size: 13px;
+            color: Pal.text;
+            selection-background-color: Pal.sel;
+            selection-foreground-color: Pal.text;
+        }
+    }
+    if root.text == "": Text {
+        x: 12px;
+        y: 10px;
+        width: parent.width - 24px;
+        text: root.placeholder;
+        font-size: 13px;
+        color: Pal.dim;
+        wrap: word-wrap;
+    }
+}
+
 component Chip inherits Rectangle {
     in property <string> icon;
     in property <string> text;
@@ -161,11 +209,56 @@ component Chip inherits Rectangle {
             vertical-alignment: center;
             overflow: elide;
             max-width: 200px;
+            min-width: min(self.preferred-width, 160px);
         }
     }
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.clicked(); }
+    }
+}
+
+component ProjectChip inherits Chip {
+    in property <[string]> options;
+    in property <int> index;
+    callback selected(int);
+    icon: "\u{E8F1}";
+    text: root.index > 0 ? root.options[root.index] : @tr("Project");
+    active: root.index > 0;
+    clicked => { pop.show(); }
+    pop := PopupWindow {
+        x: 0;
+        y: -self.height - 6px;
+        width: 240px;
+        height: root.options.length * 32px + 10px;
+        Rectangle {
+            background: Pal.raised;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Pal.border;
+            VerticalLayout {
+                padding: 5px;
+                for o[i] in root.options: Rectangle {
+                    height: 32px;
+                    border-radius: 6px;
+                    background: ota.has-hover ? Pal.hover : transparent;
+                    Text {
+                        x: 10px;
+                        width: parent.width - 20px;
+                        height: parent.height;
+                        vertical-alignment: center;
+                        text: o;
+                        color: i == root.index ? Pal.text : Pal.muted;
+                        font-size: 13px;
+                        overflow: elide;
+                    }
+                    ota := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.selected(i); }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -200,6 +293,7 @@ component TextField inherits Rectangle {
     in property <string> placeholder;
     in property <bool> mono;
     in property <bool> secret;
+    in property <bool> read-only;
     callback edited(string);
     height: 34px;
     border-radius: 8px;
@@ -224,6 +318,7 @@ component TextField inherits Rectangle {
         height: parent.height;
         vertical-alignment: center;
         single-line: true;
+        read-only: root.read-only;
         text <=> root.text;
         color: Pal.text;
         font-size: 13px;
@@ -356,6 +451,59 @@ component Field inherits HorizontalLayout {
     height: 24px;
     Text { text: root.label; color: Pal.dim; font-size: 12px; width: 120px; vertical-alignment: center; }
     Text { text: root.value; color: Pal.text; font-size: 12px; vertical-alignment: center; overflow: elide; }
+}
+
+component Spinner inherits HorizontalLayout {
+    in property <string> text;
+    property <int> ticks;
+    property <float> pulse: (1 - cos(root.ticks * 15deg)) / 2;
+    property <length> sweep: mod(root.ticks, 32) * (label.width + 120px) / 21 - 60px;
+    changed text => { self.ticks = 0; }
+    spacing: 10px;
+    height: 22px;
+    Timer {
+        interval: 83ms;
+        running: true;
+        triggered => { root.ticks += 1; }
+    }
+    Rectangle {
+        width: 14px;
+        Rectangle {
+            width: 7px + 5px * root.pulse;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Pal.text.with-alpha(0.45 + 0.55 * root.pulse);
+        }
+    }
+    label := Rectangle {
+        width: base.preferred-width;
+        base := Text {
+            height: parent.height;
+            text: root.text + "…";
+            color: Pal.dim;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+        outer := Rectangle {
+            x: root.sweep - 28px;
+            width: 56px;
+            clip: true;
+            Text { x: -outer.x; height: parent.height; text: base.text; color: Pal.muted; font-size: 13px; vertical-alignment: center; }
+        }
+        inner := Rectangle {
+            x: root.sweep - 12px;
+            width: 24px;
+            clip: true;
+            Text { x: -inner.x; height: parent.height; text: base.text; color: Pal.text; font-size: 13px; vertical-alignment: center; }
+        }
+    }
+    Text {
+        width: 60px;
+        text: @tr("{}s", floor(root.ticks / 12));
+        color: Pal.dim;
+        font-size: 13px;
+        vertical-alignment: center;
+    }
 }
 
 component Selectable inherits FocusScope {
@@ -690,12 +838,15 @@ component Composer inherits Rectangle {
     in property <int> current-model;
     in property <string> model-label;
     in property <int> server-state;
+    in property <[string]> projects;
+    in property <int> project-index;
     callback send(string);
     callback stop();
     callback pick-folder();
     callback clear-folder();
     callback toggle-web();
     callback pick-model(int);
+    callback pick-project(int);
 
     function submit() {
         if (!root.busy && root.ready && input.text != "") {
@@ -753,6 +904,11 @@ component Composer inherits Rectangle {
         }
         HorizontalLayout {
             spacing: 6px;
+            if root.projects.length > 1: ProjectChip {
+                options: root.projects;
+                index: root.project-index;
+                selected(i) => { root.pick-project(i); }
+            }
             Chip {
                 icon: "\u{E8B7}";
                 text: root.folder-name != "" ? root.folder-name : @tr("Folder");
@@ -812,6 +968,7 @@ component Composer inherits Rectangle {
 component ChatView inherits Rectangle {
     in property <[ChatItem]> items;
     in property <bool> busy;
+    in property <string> wait;
     in property <string> approve-text;
     in property <string> title;
     in property <string> note;
@@ -822,12 +979,15 @@ component ChatView inherits Rectangle {
     in property <string> model-label;
     in property <int> server-state;
     in property <bool> ready;
+    in property <[string]> projects;
+    in property <int> project-index;
     callback send(string);
     callback stop();
     callback pick-folder();
     callback clear-folder();
     callback toggle-web();
     callback pick-model(int);
+    callback pick-project(int);
     callback approve(bool);
     property <bool> follow: true;
     property <length> column: min(self.width - 64px, 780px);
@@ -845,6 +1005,9 @@ component ChatView inherits Rectangle {
                 folder-name: root.folder-name;
                 web-on: root.web-on;
                 models: root.models;
+                projects: root.projects;
+                project-index: root.project-index;
+                pick-project(i) => { root.pick-project(i); }
                 current-model: root.current-model;
                 model-label: root.model-label;
                 server-state: root.server-state;
@@ -973,6 +1136,7 @@ component ChatView inherits Rectangle {
                         }
                         if item.role == 5: Text { text: item.title; color: Pal.dim; font-size: 12px; horizontal-alignment: center; }
                     }
+                    if root.wait != "": Spinner { text: root.wait; }
                 }
             }
         }
@@ -1021,6 +1185,9 @@ component ChatView inherits Rectangle {
                 folder-name: root.folder-name;
                 web-on: root.web-on;
                 models: root.models;
+                projects: root.projects;
+                project-index: root.project-index;
+                pick-project(i) => { root.pick-project(i); }
                 current-model: root.current-model;
                 model-label: root.model-label;
                 server-state: root.server-state;
@@ -1067,8 +1234,8 @@ component SettingRow inherits HorizontalLayout {
         alignment: center;
         spacing: 3px;
         horizontal-stretch: 1;
-        Text { text: root.label; color: Pal.text; font-size: 13px; }
-        if root.hint != "": Text { text: root.hint; color: Pal.dim; font-size: 11px; wrap: word-wrap; }
+        Text { text: root.label; color: Pal.text; font-size: 13px; overflow: elide; }
+        if root.hint != "": Text { text: root.hint; color: Pal.dim; font-size: 11px; wrap: TextWrap.char-wrap; }
     }
     VerticalLayout {
         alignment: center;
@@ -1138,6 +1305,7 @@ export component AppWindow inherits Window {
     in property <string> chat-title;
     in property <[ChatItem]> chat-items;
     in property <bool> chat-busy;
+    in property <string> chat-wait;
     in property <string> chat-note;
     in property <string> approve-text;
     in property <string> folder-name;
@@ -1147,10 +1315,30 @@ export component AppWindow inherits Window {
     in property <[PresetRow]> preset-rows;
     in-out property <int> preset-sel;
     in-out property <string> p-name;
+    in property <bool> p-err;
+    in property <[string]> p-model-options;
+    in-out property <int> p-model-index;
     in-out property <string> p-args;
     in property <string> p-users;
     in property <string> p-note;
     in property <bool> p-locked;
+    in property <[string]> projects;
+    in property <int> project-index;
+    in property <[PresetRow]> project-rows;
+    in-out property <int> project-sel;
+    in-out property <string> j-name;
+    in-out property <string> j-prompt;
+    in-out property <string> j-notes;
+    in property <string> j-folder;
+    in property <[ChatRow]> j-chats;
+    callback chat-project(int);
+    callback project-new();
+    callback project-select(int);
+    callback project-save();
+    callback project-delete();
+    callback project-chat();
+    callback project-folder();
+    callback project-folder-clear();
 
     // настройки
     in-out property <string> s-llama;
@@ -1199,10 +1387,10 @@ export component AppWindow inherits Window {
 
     callback p-select(int);
     callback p-save();
+    callback p-model(int);
     callback p-new();
     callback p-copy();
     callback p-delete();
-    callback p-assign();
 
     callback set(string, string);
     callback browse-llama();
@@ -1245,6 +1433,7 @@ export component AppWindow inherits Window {
                     }
                 }
                 NavItem { icon: "\u{E950}"; text: @tr("Models"); active: root.page == 1; clicked => { root.page = 1; } }
+                NavItem { icon: "\u{E8F1}"; text: @tr("Projects"); active: root.page == 4; clicked => { root.page = 4; } }
                 NavItem { icon: "\u{E9E9}"; text: @tr("Presets"); active: root.page == 2; clicked => { root.page = 2; } }
                 NavItem { icon: "\u{E713}"; text: @tr("Settings"); active: root.page == 3; clicked => { root.page = 3; } }
                 Rectangle { height: 14px; }
@@ -1329,6 +1518,7 @@ export component AppWindow inherits Window {
             if root.page == 0: ChatView {
                 items: root.chat-items;
                 busy: root.chat-busy;
+                wait: root.chat-wait;
                 approve-text: root.approve-text;
                 title: root.chat-title;
                 note: root.chat-note;
@@ -1339,6 +1529,9 @@ export component AppWindow inherits Window {
                 model-label: root.model-label;
                 server-state: root.server-state;
                 ready: root.has-model;
+                projects: root.projects;
+                project-index: root.project-index;
+                pick-project(i) => { root.chat-project(i); }
                 send(t) => { root.chat-send(t); }
                 stop => { root.chat-stop(); }
                 pick-folder => { root.chat-folder(); }
@@ -1624,7 +1817,14 @@ export component AppWindow inherits Window {
                             padding: 22px;
                             spacing: 10px;
                             Caption { text: @tr("NAME"); }
-                            TextField { text <=> root.p-name; placeholder: @tr("For example, qwen 30b MoE"); }
+                            TextField { text <=> root.p-name; read-only: root.p-locked; placeholder: @tr("For example, qwen 30b MoE"); edited => { root.p-save(); } }
+                            if !root.p-locked: VerticalLayout {
+                                spacing: 10px;
+                                vertical-stretch: 0;
+                                Rectangle { height: 6px; }
+                                Caption { text: @tr("MODEL"); }
+                                Select { options: root.p-model-options; index <=> root.p-model-index; selected(i) => { root.p-model(i); } }
+                            }
                             Rectangle { height: 6px; }
                             Caption { text: @tr("LLAMA-SERVER ARGUMENTS"); }
                             Rectangle {
@@ -1651,6 +1851,7 @@ export component AppWindow inherits Window {
                                     width: parent.width;
                                     height: parent.height;
                                     text <=> root.p-args;
+                                    edited => { root.p-save(); }
                                     single-line: false;
                                     wrap: word-wrap;
                                     font-family: "Consolas";
@@ -1659,15 +1860,6 @@ export component AppWindow inherits Window {
                                     selection-background-color: Pal.sel;
                                     selection-foreground-color: Pal.text;
                                   }
-                                }
-                                Text {
-                                    x: 12px;
-                                    y: 10px;
-                                    visible: root.p-args == "";
-                                    text: "-ngl 99 -c 32768 -fa on --n-cpu-moe 20";
-                                    font-family: "Consolas";
-                                    font-size: 13px;
-                                    color: Pal.dim;
                                 }
                             }
                             Text {
@@ -1680,14 +1872,130 @@ export component AppWindow inherits Window {
                             Rectangle { height: 4px; }
                             HorizontalLayout {
                                 spacing: 8px;
-                                Btn { text: @tr("Save"); icon: "\u{E74E}"; primary: true; clicked => { root.p-save(); } }
-                                Btn { text: @tr("Use for current model"); enabled: root.has-model; clicked => { root.p-assign(); } }
                                 Btn { text: @tr("Duplicate"); icon: "\u{E8C8}"; clicked => { root.p-copy(); } }
                                 Rectangle { horizontal-stretch: 1; }
                                 Btn { text: @tr("Delete"); icon: "\u{E74D}"; danger: true; enabled: !root.p-locked; clicked => { root.p-delete(); } }
                             }
-                            if root.p-note != "": Text { text: root.p-note; color: Pal.ok; font-size: 12px; }
+                            if root.p-note != "": Text { text: root.p-note; color: root.p-err ? Pal.err : Pal.ok; font-size: 12px; }
                             Rectangle { vertical-stretch: 1; }
+                        }
+                    }
+                }
+            }
+
+            if root.page == 4: VerticalLayout {
+                PageHead {
+                    title: @tr("Projects");
+                    Btn { y: 15px; icon: "\u{E710}"; text: @tr("New"); clicked => { root.project-new(); } }
+                }
+                if root.project-rows.length == 0: VerticalLayout {
+                    padding: 20px;
+                    padding-top: 0;
+                    Text {
+                        text: @tr("A project keeps instructions, a working folder and a memory shared by all of its chats.");
+                        color: Pal.muted;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+                if root.project-rows.length > 0: HorizontalLayout {
+                    padding: 20px;
+                    padding-top: 0;
+                    spacing: 16px;
+                    vertical-stretch: 1;
+                    Card {
+                        width: 280px;
+                        VerticalLayout {
+                            padding: 8px;
+                            spacing: 2px;
+                            for p[i] in root.project-rows: Rectangle {
+                                height: 50px;
+                                border-radius: 8px;
+                                background: i == root.project-sel ? Pal.raised : jta.has-hover ? Pal.hover.with-alpha(0.5) : transparent;
+                                VerticalLayout {
+                                    padding-left: 12px;
+                                    padding-right: 12px;
+                                    alignment: center;
+                                    spacing: 3px;
+                                    Text { text: p.name; color: i == root.project-sel ? Pal.text : #d0d0d5; font-size: 13px; overflow: elide; }
+                                    Text { text: p.users; color: Pal.dim; font-size: 11px; overflow: elide; }
+                                }
+                                jta := TouchArea { clicked => { root.project-select(i); } }
+                            }
+                            Rectangle { vertical-stretch: 1; }
+                        }
+                    }
+                    Card {
+                        horizontal-stretch: 1;
+                        VerticalLayout {
+                            padding: 22px;
+                            spacing: 10px;
+                            Caption { text: @tr("NAME"); }
+                            TextField { text <=> root.j-name; edited => { root.project-save(); } }
+                            Rectangle { height: 6px; }
+                            Caption { text: @tr("FOLDER"); }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    text: root.j-folder != "" ? root.j-folder : "—";
+                                    color: root.j-folder != "" ? Pal.text : Pal.dim;
+                                    font-size: 13px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    horizontal-stretch: 1;
+                                }
+                                Btn { icon: "\u{E8B7}"; text: @tr("Choose"); clicked => { root.project-folder(); } }
+                                if root.j-folder != "": Btn { icon: "\u{E711}"; text: @tr("Remove"); clicked => { root.project-folder-clear(); } }
+                            }
+                            Rectangle { height: 6px; }
+                            Caption { text: @tr("INSTRUCTIONS"); }
+                            Area {
+                                vertical-stretch: 1;
+                                min-height: 90px;
+                                text <=> root.j-prompt;
+                                placeholder: @tr("Added to every chat of the project");
+                                edited => { root.project-save(); }
+                            }
+                            Rectangle { height: 6px; }
+                            Caption { text: @tr("MEMORY"); }
+                            Area {
+                                vertical-stretch: 1;
+                                min-height: 90px;
+                                text <=> root.j-notes;
+                                font-family: "Consolas";
+                                placeholder: @tr("The model writes facts here with the remember tool. All chats of the project read it.");
+                                edited => { root.project-save(); }
+                            }
+                            if root.j-chats.length > 0: VerticalLayout {
+                                spacing: 2px;
+                                Rectangle { height: 6px; }
+                                Caption { text: @tr("CHATS"); }
+                                for c in root.j-chats: ChatEntry {
+                                    title: c.title;
+                                    open => {
+                                        root.page = 0;
+                                        root.chat-open(c.id);
+                                    }
+                                    remove => { root.chat-delete(c.id); }
+                                    rename(t) => { root.chat-rename(c.id, t); }
+                                }
+                            }
+                            Rectangle { height: 4px; }
+                            HorizontalLayout {
+                                spacing: 8px;
+                                Btn {
+                                    text: @tr("New chat");
+                                    icon: "\u{E710}";
+                                    primary: true;
+                                    clicked => {
+                                        root.project-chat();
+                                        root.page = 0;
+                                    }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                Btn { text: @tr("Delete"); icon: "\u{E74D}"; danger: true; clicked => { root.project-delete(); } }
+                            }
                         }
                     }
                 }

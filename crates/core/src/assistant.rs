@@ -7,6 +7,7 @@ use std::{
 
 use anyhow::{bail, Context, Result};
 use futures_util::StreamExt;
+use tokio::io::AsyncWriteExt;
 use reqwest::Client;
 use serde_json::{json, Value};
 use tokio::{process::Command, sync::oneshot, time::timeout};
@@ -30,6 +31,8 @@ pub struct Settings {
     pub web: bool,
     pub search_key: String,
     pub max_steps: usize,
+    pub context: String,
+    pub notes: Option<PathBuf>,
 }
 
 fn tool(name: &str, desc: &str, params: &[&str]) -> Value {
@@ -52,6 +55,13 @@ pub fn tools(s: &Settings) -> Vec<Value> {
         list.push(tool("write_file", "Create or overwrite a text file in the workspace with the full content.", &["path", "content"]));
         list.push(tool("run_file", "Run a .py or .ps1 file from the workspace and return its output. The user must approve every run.", &["path"]));
     }
+    if s.notes.is_some() {
+        list.push(tool(
+            "remember",
+            "Save a short fact to the project memory. Later chats in this project see it. Use it for decisions, user preferences and facts about the project, not for temporary details. Do not save what the project memory already says.",
+            &["text"],
+        ));
+    }
     if s.web {
         if web::search_kind(&s.search_key).is_some() {
             list.push(tool("web_search", "Search the internet. Returns titles, links and short snippets.", &["query"]));
@@ -71,6 +81,7 @@ pub fn system_prompt(s: &Settings) -> String {
         None => "You are a helpful assistant. ".to_owned(),
     };
     p.push_str("Reply in the user's language. When a task is done, give a short summary.");
+    p.push_str(&s.context);
     if s.web {
         let today = chrono::Local::now().format("%Y-%m-%d");
         let search = if web::search_kind(&s.search_key).is_some() { "web_search finds pages, " } else { "" };
@@ -198,7 +209,7 @@ pub async fn run(s: &Settings, messages: &mut Vec<Value>, emit: &(dyn Fn(Event) 
         for c in reply.calls {
             let args: Value = serde_json::from_str(&c.args).unwrap_or(Value::Null);
             let arg = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or_default().to_owned();
-            let shown = ["path", "query", "url"].iter().map(|k| arg(k)).find(|v| !v.is_empty()).unwrap_or_default();
+            let shown = ["path", "query", "url", "text"].iter().map(|k| arg(k)).find(|v| !v.is_empty()).unwrap_or_default();
             emit(Event::Tool { name: c.name.clone(), arg: shown });
             let result = if args.is_null() {
                 Err(anyhow::anyhow!("tool arguments are not valid JSON"))
@@ -224,6 +235,23 @@ async fn exec(s: &Settings, name: &str, args: &Value, emit: &(dyn Fn(Event) + Se
         "web_search" | "fetch_url" if !s.web => bail!("internet access is turned off"),
         "web_search" => return web::search(&s.search_key, &arg("query")).await,
         "fetch_url" => return web::fetch(&arg("url")).await,
+        "remember" => {
+            let path = s.notes.as_deref().context("this chat is not in a project")?;
+            let text = arg("text").split_whitespace().collect::<Vec<_>>().join(" ");
+            if text.is_empty() {
+                bail!("empty text");
+            }
+            let old = tokio::fs::read_to_string(path).await.unwrap_or_default();
+            if old.lines().any(|l| l.trim_start_matches("- ").eq_ignore_ascii_case(&text)) {
+                return Ok("OK: already in memory".into());
+            }
+            if let Some(dir) = path.parent() {
+                tokio::fs::create_dir_all(dir).await?;
+            }
+            let mut f = tokio::fs::OpenOptions::new().create(true).append(true).open(path).await?;
+            f.write_all(format!("- {text}\n").as_bytes()).await?;
+            return Ok("OK: saved".into());
+        }
         _ => {}
     }
     let root = s.sandbox.as_deref().context("no workspace folder is open")?;

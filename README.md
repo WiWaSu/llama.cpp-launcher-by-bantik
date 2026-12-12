@@ -41,6 +41,20 @@ The model starts on the first message. If another model is running, the server r
 
 Chats are saved one file each in `chats/`. Titles come from the model; rename with the pencil icon. Each chat keeps its own folder.
 
+## Projects
+
+A project groups chats and gives them:
+
+- instructions, added to the system prompt of every chat in the project;
+- a working folder for the agent;
+- memory: the model saves facts with the `remember` tool, and every chat in the project reads them. The memory is a plain list on the Projects page; edit it by hand if needed.
+
+Pick the project for a chat with the button in the input box, or start a chat from the Projects page.
+
+## Presets
+
+A preset is a set of llama-server arguments. Pick the model it applies to from the list; changes save as you type. `Default` is used for models without a preset.
+
 ## Files
 
 Next to the exe:
@@ -50,6 +64,7 @@ Next to the exe:
 | `llm.json` | settings and presets |
 | `llm-cache.json` | GGUF metadata cache |
 | `chats/` | chat history |
+| `projects/` | project memory, one `.md` per project |
 | `server.log` | llama-server log |
 
 ## Resource use
